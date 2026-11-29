@@ -319,14 +319,15 @@ function balanceRows(brId) {
     const ds = depositsOf(b, s); ds.forEach((r) => linked.add(r.id));
     const rec = s.recordId ? b.records.find((r) => r.id === s.recordId) : null;
     const left = s.active !== '1';
+    const reason = s.depNote || '';
     if (ds.length) {
       for (const r of ds) {
         const state = r.refundedOn ? 'returned' : left ? 'return-now' : 'held';
-        dep.push({ br: brId, s, r, name: s.name, room: s.room, phone: s.phone, amount: num(r.amount), date: r.dateBS, returned: r.refundedOn || '', left, until: s.until, state });
+        dep.push({ br: brId, s, r, name: s.name, room: s.room, phone: s.phone, amount: num(r.amount), date: r.dateBS, returned: r.refundedOn || '', left, until: s.until, state, reason });
       }
     } else if (!left) {
-      const expect = rec ? num(rec.deposit) : num(S.settings.admission.deposit);
-      dep.push({ br: brId, s, r: null, name: s.name, room: s.room, phone: s.phone, amount: expect, date: '', returned: '', left, until: s.until, state: expect > 0 ? 'not-taken' : 'none' });
+      const expect = s.depMode === 'discount' ? 0 : s.depMode === 'due' ? (num(s.depDue) || num(S.settings.admission.deposit)) : rec ? num(rec.deposit) : num(S.settings.admission.deposit);
+      dep.push({ br: brId, s, r: null, name: s.name, room: s.room, phone: s.phone, amount: expect, date: '', returned: '', left, until: s.until, state: expect > 0 ? 'not-taken' : 'none', reason });
     }
   }
   // deposits typed straight into the Income ledger and not linked to a student
@@ -349,11 +350,11 @@ function balanceRows(brId) {
   return { dep, fee: [...fee.values()] };
 }
 const BADGE = {
-  returned: ['bal-green', '🟢 Returned'],
+  returned: ['bal-blue', '🔵 Paid'],
   held: ['bal-blue', '🔵 Paid'],
-  'return-now': ['bal-orange', '🟠 Left — give back'],
+  'return-now': ['bal-blue', '🔵 Paid'],
   'not-taken': ['bal-red', '🔴 Not paid'],
-  none: ['bal-grey', '⚪ Discount (no deposit)'],
+  none: ['bal-grey', '⚪ Discount'],
   'fee-ok': ['bal-teal', '🟩 All paid'],
   'fee-part': ['bal-amber', '🟨 Part paid'],
   'fee-due': ['bal-purple', '🟪 Fee due'],
@@ -385,11 +386,12 @@ function renderBalance() {
   const hcell = (br) => (both ? `<td>${esc(BR[br].name.replace('Padma ', ''))}</td>` : '');
   const stuCell = (x) => `<td><b>${x.s ? stuLink(x.br, x.s.id, x.name, 'pay') : esc(x.name)}</b>${x.phone ? `<div class="text-xs text-slate-500">${esc(x.phone)}</div>` : ''}</td>`;
   const depAct = (x) => {
-    if (x.state === 'not-taken' || x.state === 'none') return x.s ? `<span class="link" data-act="bal-dep-take" data-br="${x.br}" data-id="${esc(x.s.id)}">Receive deposit</span>` : '';
-    if (x.state === 'returned') return `<span class="link" data-act="bal-dep-ret" data-br="${x.br}" data-id="${esc(x.r.id)}">Undo</span>`;
-    return `<span class="link" data-act="bal-dep-ret" data-br="${x.br}" data-id="${esc(x.r.id)}">Mark returned</span>`;
+    const edit = x.s ? `<span class="link" data-act="bal-dep-take" data-br="${x.br}" data-id="${esc(x.s.id)}">Edit</span>` : '';
+    if (x.state === 'not-taken' || x.state === 'none') return edit;
+    if (x.state === 'returned') return `${edit} &nbsp; <span class="link" data-act="bal-dep-ret" data-br="${x.br}" data-id="${esc(x.r.id)}">Undo return</span>`;
+    return `${edit} &nbsp; <span class="link" data-act="bal-dep-ret" data-br="${x.br}" data-id="${esc(x.r.id)}">Give back</span>`;
   };
-  const stayCell = (x) => (x.s ? (x.left ? `Left ${esc(x.until)}` : 'Staying') : '—');
+  const stayCell = (x) => (x.s ? (x.left ? (x.state === 'return-now' ? `<b class="text-rose-600">Left — give deposit back</b>` : `Left ${esc(x.until)}`) : 'Staying') : '—');
   const card = (label, val, cls, sub) => `<div class="card p-5"><div class="text-[11px] mono text-slate-500">${label}</div><div class="stat-num text-2xl font-bold mt-1 ${cls}">${money(val)}</div><div class="text-xs text-slate-500 mt-1">${sub}</div></div>`;
   $('tab-balance').innerHTML = `
   <div class="flex items-center justify-between mb-4 flex-wrap gap-3"><div><div class="text-lg font-bold">Balance Sheet — ${both ? 'Both hostels' : esc(BR[branch].name)}</div><div class="text-xs text-slate-500 mono">Payable and receivable by student, as of today (${esc(t.str)}).</div></div>
@@ -403,9 +405,9 @@ function renderBalance() {
     ${card('RECEIVABLE — STUDENTS MUST PAY US', receivable, 'text-rose-600', `Monthly fees ${money(d.feeDue)} + deposits not taken ${money(d.depDue)}`)}
     ${card('NET (RECEIVABLE − PAYABLE)', net, netCls(net), !net ? 'Nothing pending either way.' : net > 0 ? 'More is owed to us than we owe.' : 'We owe more than is owed to us.')}
   </div>
-  <div class="card p-3 mb-5 text-xs flex flex-wrap gap-3 items-center"><b>Signs:</b> ${badge('returned')} ${badge('held')} ${badge('return-now')} ${badge('not-taken')} ${badge('none')} <span class="text-slate-400">|</span> ${badge('fee-ok')} ${badge('fee-part')} ${badge('fee-due')}</div>
+  <div class="card p-3 mb-5 text-xs flex flex-wrap gap-3 items-center"><b>Signs:</b> ${badge('held')} ${badge('not-taken')} ${badge('none')} <span class="text-slate-400">|</span> ${badge('fee-ok')} ${badge('fee-part')} ${badge('fee-due')}</div>
   <div class="card p-2 mb-5"><div class="font-bold px-3 pt-3 pb-1">1. Security deposits <span class="text-xs font-normal text-slate-500">— who gave a deposit, who has not, and who must get it back</span></div><div class="scroll"><table class="sheet" id="balDep"><thead><tr><th>#</th>${hcol}<th>Student</th><th>Room</th><th>Stay</th><th>Sign</th><th class="r">Deposit</th><th>Taken on</th><th>Returned on</th><th></th></tr></thead><tbody>
-  ${depRows.map((x, i) => `<tr><td>${i + 1}</td>${hcell(x.br)}${stuCell(x)}<td>${esc(x.room)}</td><td>${stayCell(x)}</td><td>${badge(x.state)}</td><td class="r">${x.state === 'none' ? '—' : money(x.amount)}</td><td>${esc(x.date) || '—'}</td><td>${esc(x.returned) || '—'}</td><td class="r noprint">${depAct(x)}</td></tr>`).join('') || `<tr><td colspan="${both ? 10 : 9}" class="text-slate-500">Nothing to show.</td></tr>`}
+  ${depRows.map((x, i) => `<tr><td>${i + 1}</td>${hcell(x.br)}${stuCell(x)}<td>${esc(x.room)}</td><td>${stayCell(x)}</td><td>${badge(x.state)}${x.reason ? `<div class="text-xs text-slate-500 mt-1">${esc(x.reason)}</div>` : ''}</td><td class="r">${x.state === 'none' ? '—' : money(x.amount)}</td><td>${esc(x.date) || '—'}</td><td>${esc(x.returned) || '—'}</td><td class="r noprint">${depAct(x)}</td></tr>`).join('') || `<tr><td colspan="${both ? 10 : 9}" class="text-slate-500">Nothing to show.</td></tr>`}
   </tbody></table></div></div>
   <div class="card p-2"><div class="font-bold px-3 pt-3 pb-1">2. Monthly fees <span class="text-xs font-normal text-slate-500">— who has paid and who still owes, up to ${monthName(t.month)} ${t.year}</span></div><div class="scroll"><table class="sheet" id="balFee"><thead><tr><th>#</th>${hcol}<th>Student</th><th>Room</th><th>Sign</th><th>Unpaid months</th><th class="r">Amount due</th><th></th></tr></thead><tbody>
   ${feeRowsF.map((x, i) => `<tr><td>${i + 1}</td>${hcell(x.br)}${stuCell(x)}<td>${esc(x.room)}</td><td>${badge(x.state)}</td><td>${x.months.length ? x.months.map((mm) => `${monthName(mm.m)}${mm.y !== t.year ? ' ' + mm.y : ''}${mm.part ? ' (part)' : ''}`).join(', ') : '—'}</td><td class="r">${x.total ? `<b class="text-rose-600">${money(x.total)}</b>` : money(0)}</td><td class="r noprint">${x.total ? `<span class="link" data-act="bal-fee" data-br="${x.br}" data-k="${x.months[0].key}">Collect</span>` : ''}</td></tr>`).join('') || `<tr><td colspan="${both ? 8 : 7}" class="text-slate-500">Nothing to show.</td></tr>`}
@@ -427,14 +429,33 @@ function balancePrint() {
 function depositModal(brId, stuId) {
   const b = S.branches[brId]; const s = b.students.find((x) => x.id === stuId); if (!s) return;
   const rec = s.recordId ? b.records.find((r) => r.id === s.recordId) : null;
-  modal({ title: `Receive deposit — ${s.name}`, body: `<div class="text-xs text-slate-500 mb-3">${esc(BR[brId].name)} · Room ${esc(s.room)}</div>${field('Deposit received (Rs.)', inp('amount', rec ? num(rec.deposit) || S.settings.admission.deposit : S.settings.admission.deposit, 'type="number"'))}${field('Date received (B.S.)', '<div id="depDate" class="bs-date-group"></div>')}`,
+  const ds = depositsOf(b, s); const cur = ds.find((r) => !r.refundedOn) || ds[0];
+  const std = rec && num(rec.deposit) ? num(rec.deposit) : num(S.settings.admission.deposit);
+  const now = cur ? 'paid' : (s.depMode === 'discount' || (!s.depMode && rec && !num(rec.deposit))) ? 'discount' : 'unpaid';
+  const opt = (v, label) => `<label class="flex items-center gap-2 p-2 rounded-md border cursor-pointer"><input type="radio" name="depMode" value="${v}" ${now === v ? 'checked' : ''}> ${label}</label>`;
+  modal({ title: `Deposit — ${s.name}`, body: `<div class="text-xs text-slate-500 mb-3">${esc(BR[brId].name)} · Room ${esc(s.room)}</div>
+    <div class="grid grid-cols-3 gap-2 mb-3 text-sm">${opt('paid', '🔵 Paid')}${opt('unpaid', '🔴 Not paid')}${opt('discount', '⚪ Discount')}</div>
+    <div id="depAmtBox">${field('Deposit amount (Rs.)', inp('amount', cur ? num(cur.amount) : (num(s.depDue) || std), 'type="number"'))}</div>
+    <div id="depDateBox">${field('Date paid (B.S.)', '<div id="depDate" class="bs-date-group"></div>')}</div>
+    ${field('Reason / note (optional)', inp('note', s.depNote || '', 'placeholder="e.g. discount given by warden"'))}`,
     onOk: async (val) => {
-      const amount = num(val.amount); if (amount <= 0) return 'Enter an amount.';
-      const dt = pickers.depDate.get(); const id = uid('INC');
-      b.income.push({ id, dateBS: dt, dateAD: adOf(dt), category: DEP, description: `${s.name} — Room ${s.room} (deposit)`, amount, ref: 'dep:' + id, refundable: true, studentId: s.id });
-      await persist(); renderBalance(); toast('Deposit recorded. It shows in Income as refundable.');
+      const mode = (document.querySelector('input[name=depMode]:checked') || {}).value || now;
+      const amount = num(val.amount);
+      if (mode !== 'discount' && amount <= 0) return 'Enter the deposit amount.';
+      const dropOpen = () => { const keep = new Set(ds.filter((r) => r.refundedOn).map((r) => r.id)); b.income = b.income.filter((r) => !ds.includes(r) || keep.has(r.id)); };
+      if (mode === 'paid') {
+        const dt = pickers.depDate.get();
+        if (cur && !cur.refundedOn) { cur.amount = amount; cur.dateBS = dt; cur.dateAD = adOf(dt); }
+        else { const id = uid('INC'); b.income.push({ id, dateBS: dt, dateAD: adOf(dt), category: DEP, description: `${s.name} — Room ${s.room} (deposit)`, amount, ref: 'dep:' + id, refundable: true, studentId: s.id }); }
+        s.depMode = ''; s.depDue = 0;
+      } else if (mode === 'unpaid') { dropOpen(); s.depMode = 'due'; s.depDue = amount; }
+      else { dropOpen(); s.depMode = 'discount'; s.depDue = 0; }
+      s.depNote = String(val.note || '').trim();
+      await persist(); renderBalance(); toast(mode === 'paid' ? 'Deposit saved as paid. It shows in Income as refundable.' : mode === 'unpaid' ? 'Saved as not paid.' : 'Saved as discount.');
     } });
-  makePicker('depDate', nowBs().bs.str);
+  makePicker('depDate', cur && cur.dateBS ? cur.dateBS : nowBs().bs.str);
+  const sync = () => { const m = (document.querySelector('input[name=depMode]:checked') || {}).value; $('depAmtBox').classList.toggle('hidden', m === 'discount'); $('depDateBox').classList.toggle('hidden', m !== 'paid'); };
+  document.querySelectorAll('input[name=depMode]').forEach((x) => { x.onchange = sync; }); sync();
 }
 
 // ---------- ROOMS ----------

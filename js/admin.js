@@ -246,7 +246,7 @@
         rows.map((r) => `<tr><td>${esc(r.admissionDate)}</td><td>${esc(r.name)}</td><td>${esc(r.whatsapp || r.phone || '')}</td><td>${esc(r.roomLabel || '')} ${esc(r.roomNo || '')}</td><td class="n">${money((+r.admissionFee || 0) + (+r.deposit || 0) + (+r.formFee || 0) + (+r.bedFee || 0))}</td></tr>`), 'No admissions.');
     } else if (V.tab === 'balance') {
       // same rules as the user app's Balance Sheet, as of today
-      const B = { returned: ['green', '🟢 Returned'], held: ['blue', '🔵 Paid'], 'return-now': ['orange', '🟠 Left — give back'], 'not-taken': ['red', '🔴 Not paid'], none: ['grey', '⚪ Discount (no deposit)'], ok: ['teal', '🟩 All paid'], part: ['amber', '🟨 Part paid'], due: ['purple', '🟪 Fee due'] };
+      const B = { returned: ['blue', '🔵 Paid'], held: ['blue', '🔵 Paid'], 'return-now': ['blue', '🔵 Paid'], 'not-taken': ['red', '🔴 Not paid'], none: ['grey', '⚪ Discount'], ok: ['teal', '🟩 All paid'], part: ['amber', '🟨 Part paid'], due: ['purple', '🟪 Fee due'] };
       const bd = (k) => `<span class="bb bb-${B[k][0]}">${B[k][1]}</span>`;
       const td = C.dates.today().bs; const cur = td.year + '-' + C.logic.pad(td.month);
       const linkOf = (r) => { if (r.studentId) return r.studentId; const ref = String(r.ref || ''); if (ref.startsWith('adm:')) { const rec = b.records.find((x) => x.id === ref.slice(4)); return rec ? rec.studentId : ''; } return ''; };
@@ -254,8 +254,8 @@
       for (const s of b.students) {
         const ds = b.income.filter((r) => C.logic.isRefundable(r) && linkOf(r) === s.id); ds.forEach((r) => used.add(r.id));
         const left = s.active !== '1';
-        if (ds.length) ds.forEach((r) => dep.push({ name: s.name, room: s.room, amt: +r.amount || 0, date: r.dateBS, ret: r.refundedOn || '', st: r.refundedOn ? 'returned' : left ? 'return-now' : 'held', stay: left ? 'Left ' + s.until : 'Staying' }));
-        else if (!left) { const rec = s.recordId ? b.records.find((x) => x.id === s.recordId) : null; const ex = rec ? +rec.deposit || 0 : +((V.data.settings && V.data.settings.admission) || {}).deposit || 0; dep.push({ name: s.name, room: s.room, amt: ex, date: '', ret: '', st: ex ? 'not-taken' : 'none', stay: 'Staying' }); }
+        if (ds.length) ds.forEach((r) => dep.push({ name: s.name, room: s.room, amt: +r.amount || 0, date: r.dateBS, ret: r.refundedOn || '', st: r.refundedOn ? 'returned' : left ? 'return-now' : 'held', stay: left ? (r.refundedOn ? 'Left ' + s.until : 'Left — give back') : 'Staying' }));
+        else if (!left) { const rec = s.recordId ? b.records.find((x) => x.id === s.recordId) : null; const sd = +((V.data.settings && V.data.settings.admission) || {}).deposit || 0; const ex = s.depMode === 'discount' ? 0 : s.depMode === 'due' ? (+s.depDue || sd) : rec ? +rec.deposit || 0 : sd; dep.push({ name: s.name, room: s.room, amt: ex, date: '', ret: '', st: ex ? 'not-taken' : 'none', stay: 'Staying' }); }
       }
       b.income.filter((r) => C.logic.isRefundable(r) && !used.has(r.id)).forEach((r) => dep.push({ name: String(r.description || r.category).split(' — ')[0], room: '', amt: +r.amount || 0, date: r.dateBS, ret: r.refundedOn || '', st: r.refundedOn ? 'returned' : 'held', stay: '—' }));
       const fee = new Map(); const since = b.students.map((x) => String(x.since || '')).filter((x) => /^\d{4}-\d{2}$/.test(x)).sort()[0];
