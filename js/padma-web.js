@@ -6,7 +6,7 @@
 'use strict';
 (function () {
   const { dates, logic, db, reports } = window.PadmaCore;
-  const APP_VERSION = '5.7.7';
+  const APP_VERSION = '5.7.8';
   const BACKUP_DIR = 'Backup';
   const BACKUP_FILE = 'padma-data.json';
 
@@ -66,6 +66,24 @@
     dirty = meta ? meta.hash !== await stateHash() : anything;
     loadLogo();
   })();
+
+  // A different profile logged in on this browser: put the old profile's data (and its save folder) aside and
+  // bring this profile's own data – kept here from before, else its online backup, else an empty start.
+  async function switchProfile(oldUser, newUser) {
+    await ready;
+    clearTimeout(autoTimer); clearTimeout(driveTimer);
+    await kvSet('profile:' + oldUser, { state, folder: (await kvGet('folder')) || null, manifest: (await kvGet('manifest')) || null, meta: (await kvGet('meta')) || null });
+    const mine = await kvGet('profile:' + newUser);
+    let next = mine && mine.state;
+    if (!next) { try { const out = await Client.myBackup(); if (out && out.data && out.data.branches) next = out.data; } catch (e) { console.warn('no online backup for this profile', e); } }
+    await kvDel('state.bak');
+    if (mine && mine.folder) await kvSet('folder', mine.folder); else await kvDel('folder');
+    if (mine && mine.manifest) await kvSet('manifest', mine.manifest); else await kvDel('manifest');
+    if (mine && mine.meta) await kvSet('meta', mine.meta); else await kvDel('meta');
+    state = db.normalize(next || db.defaultState());
+    await kvSet('state', state);
+    dirty = false; notify();
+  }
 
   async function wipeRecords() {
     await ready;
@@ -478,8 +496,10 @@
       }
       if (r && r.ok) {
         const prev = (await kvGet('account')) || {};
-        if (prev.user && prev.user.username !== out.user.username) await kvDel('driveManifest');
+        const switched = prev.user && prev.user.username !== out.user.username;
+        if (switched) await kvDel('driveManifest');
         await kvSet('account', { token: out.token, user: out.user, pending: false, signedInAt: new Date().toISOString() });
+        if (switched) await switchProfile(prev.user.username, out.user.username);
         await setFrozen(false);
         await kvSet('auth', await makeCred(name, password)); // so the same login works offline
         return auth.login(name, password);
