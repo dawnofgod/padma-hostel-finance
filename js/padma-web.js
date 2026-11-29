@@ -6,7 +6,7 @@
 'use strict';
 (function () {
   const { dates, logic, db, reports } = window.PadmaCore;
-  const APP_VERSION = '5.7.9';
+  const APP_VERSION = '5.8.0';
   const BACKUP_DIR = 'Backup';
   const BACKUP_FILE = 'padma-data.json';
 
@@ -86,6 +86,9 @@
     dirty = false; notify();
   }
 
+  // True when this browser holds no hostel records at all (e.g. a new computer, before any entry).
+  const emptyState = (st) => !st || logic.BRANCH_IDS.every((b) => ['students', 'records', 'income', 'expenditure', 'fees'].every((k) => !st.branches[b][k].length));
+
   async function wipeRecords() {
     await ready;
     if (!state) state = db.normalize((await kvGet('state')) || db.defaultState());
@@ -98,7 +101,7 @@
     }
     await storeState(next);
     await kvDel('manifest'); await kvDel('driveManifest');
-    const a = await kvGet('account'); if (a) { a.copyHash = ''; await kvSet('account', a); }
+    const a = await kvGet('account'); if (a) { a.copyHash = 'wiped'; await kvSet('account', a); }
   }
   async function storeState(next) {
     const prev = await kvGet('state');
@@ -494,6 +497,7 @@
         const h = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json)));
         const a = await acc();
         if (!a || a.copyHash === h) return;
+        if (emptyState(state) && !a.copyHash) return; // never replace the online copy with an empty start from a fresh browser
         const gz = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
         let bin = ''; const u8 = new Uint8Array(gz);
         for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
@@ -514,6 +518,9 @@
         if (switched) await kvDel('driveManifest');
         await kvSet('account', { token: out.token, user: out.user, pending: false, signedInAt: new Date().toISOString() });
         if (switched) await switchProfile(prev.user.username, out.user.username);
+        else if (emptyState(state)) { // new computer / empty browser: take this profile's online data instead of sending an empty copy
+          try { const bk = await myBackup(); if (bk && bk.data && bk.data.branches && !emptyState(db.normalize(bk.data))) { state = db.normalize(bk.data); await kvSet('state', state); await kvDel('manifest'); dirty = true; notify(); } } catch (e) { /* no online data yet */ }
+        }
         await setFrozen(false);
         await kvSet('auth', await makeCred(name, password)); // so the same login works offline
         return auth.login(name, password);
@@ -614,6 +621,7 @@
     }
     async function backupOnly() {
       if (!navigator.onLine || !(await isConnected()) || (await Client.isFrozen())) return false;
+      if (emptyState(state) && !((await kvGet('account')) || {}).copyHash) return false; // same rule as the server copy
       await upload(`${BACKUP_DIR}/${BACKUP_FILE}`, new Blob([JSON.stringify(state)], { type: 'application/json' }), 'application/json');
       await Client.note('lastBackup');
       return true;
