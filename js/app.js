@@ -350,10 +350,10 @@ function balanceRows(brId) {
 }
 const BADGE = {
   returned: ['bal-green', '🟢 Returned'],
-  held: ['bal-blue', '🔵 Taken — holding'],
-  'return-now': ['bal-orange', '🟠 Left — return now'],
-  'not-taken': ['bal-red', '🔴 Not taken'],
-  none: ['bal-grey', '⚪ No deposit'],
+  held: ['bal-blue', '🔵 Paid'],
+  'return-now': ['bal-orange', '🟠 Left — give back'],
+  'not-taken': ['bal-red', '🔴 Not paid'],
+  none: ['bal-grey', '⚪ Discount (no deposit)'],
   'fee-ok': ['bal-teal', '🟩 All paid'],
   'fee-part': ['bal-amber', '🟨 Part paid'],
   'fee-due': ['bal-purple', '🟪 Fee due'],

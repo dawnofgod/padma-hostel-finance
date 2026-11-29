@@ -246,7 +246,7 @@
         rows.map((r) => `<tr><td>${esc(r.admissionDate)}</td><td>${esc(r.name)}</td><td>${esc(r.whatsapp || r.phone || '')}</td><td>${esc(r.roomLabel || '')} ${esc(r.roomNo || '')}</td><td class="n">${money((+r.admissionFee || 0) + (+r.deposit || 0) + (+r.formFee || 0) + (+r.bedFee || 0))}</td></tr>`), 'No admissions.');
     } else if (V.tab === 'balance') {
       // same rules as the user app's Balance Sheet, as of today
-      const B = { returned: ['green', '🟢 Returned'], held: ['blue', '🔵 Taken — holding'], 'return-now': ['orange', '🟠 Left — return now'], 'not-taken': ['red', '🔴 Not taken'], none: ['grey', '⚪ No deposit'], ok: ['teal', '🟩 All paid'], part: ['amber', '🟨 Part paid'], due: ['purple', '🟪 Fee due'] };
+      const B = { returned: ['green', '🟢 Returned'], held: ['blue', '🔵 Paid'], 'return-now': ['orange', '🟠 Left — give back'], 'not-taken': ['red', '🔴 Not paid'], none: ['grey', '⚪ Discount (no deposit)'], ok: ['teal', '🟩 All paid'], part: ['amber', '🟨 Part paid'], due: ['purple', '🟪 Fee due'] };
       const bd = (k) => `<span class="bb bb-${B[k][0]}">${B[k][1]}</span>`;
       const td = C.dates.today().bs; const cur = td.year + '-' + C.logic.pad(td.month);
       const linkOf = (r) => { if (r.studentId) return r.studentId; const ref = String(r.ref || ''); if (ref.startsWith('adm:')) { const rec = b.records.find((x) => x.id === ref.slice(4)); return rec ? rec.studentId : ''; } return ''; };
