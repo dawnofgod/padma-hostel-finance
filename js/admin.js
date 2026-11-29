@@ -57,7 +57,7 @@
     if (env === 'test') $('testBar').classList.remove('hidden');
     $('loginTitle').textContent = RECOVER ? 'Set a new admin login' : SETUP ? 'Create the admin login' : 'Admin login';
     $('forgotWrap').classList.toggle('hidden', SETUP);
-    $('loginHint').textContent = RECOVER ? 'Google account checked. Choose the username and new password for this admin panel (real and test).' : SETUP ? 'First time here: choose the username and password you will use to open this admin panel. Only one admin login can be made.' : 'Only the admin can open this panel.';
+    $('loginHint').textContent = RECOVER ? 'Google account checked. Choose the username and new password for this admin panel.' : SETUP ? 'First time here: choose the username and password you will use to open this admin panel. Only one admin login can be made.' : 'Only the admin can open this panel.';
     $('aPass2Wrap').classList.toggle('hidden', !SETUP);
     $('aPass').autocomplete = SETUP ? 'new-password' : 'current-password';
     $('loginBtn').textContent = RECOVER ? 'Save new login' : SETUP ? 'Create admin login' : 'Log in';

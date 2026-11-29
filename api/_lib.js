@@ -27,8 +27,8 @@ const rand = (n) => crypto.randomBytes(n).toString('hex');
 const SECRET = () => String(process.env.SESSION_SECRET || process.env.GOOGLE_CLIENT_SECRET || '') + '|padma5|' + ENV;
 const hmac = (s) => crypto.createHmac('sha256', SECRET()).update(String(s)).digest('hex');
 const K = (k) => PREFIX + k;
-// One admin login for both copies: the test admin panel uses the same username + password as the real one.
-const ADMIN_KEY = 'padma:admin';
+// Each copy has its own admin login: the real panel uses padma:admin, the test panel padma-test:admin.
+const ADMIN_KEY = K('admin');
 // The Google account connected for Drive on the real app; it can reset the admin login ("Forgot password?").
 const LIVE_OWNER_KEY = 'padma:owner';
 
