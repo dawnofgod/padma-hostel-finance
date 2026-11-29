@@ -114,8 +114,8 @@ async function doSave(web) {
   const btn = web ? $('webBtn') : $('saveBtn'); btn.disabled = true;
   try {
     if (web) {
-      await P.backup.download(token);
-      toast('Backup file downloaded. Keep a copy on a USB stick or in Google Drive.');
+      const r = await P.backup.download(token);
+      toast(r && r.where === 'folder' ? `Backup saved in your folder: ${r.path}` : 'Backup file downloaded (no save folder chosen — it went to Downloads).');
     } else {
       $('saveLabel').textContent = 'Saving…';
       STATUS = await P.reports.save(token);
@@ -890,7 +890,7 @@ function renderSettings() {
     <div class="flex flex-wrap gap-2 mt-3" id="gdBtns"><button class="btn text-sm px-3 py-2 rounded-md border border-slate-300 bg-white" data-act="cl-check">↻ Check now</button></div>
     <div class="font-bold mt-5 mb-2">Backup file</div>
     <div class="text-xs text-slate-500">Download one file with all data, or restore from a backup. You can also restore a backup file from Padma Hostel Finance or the old desktop app.</div>
-    <div class="flex flex-wrap gap-2 mt-3"><button class="btn text-sm px-3 py-2 rounded-md border border-slate-300 bg-white" data-act="bk-download">⬇ Download backup file</button><button class="btn text-sm px-3 py-2 rounded-md border border-slate-300 bg-white" data-act="bk-restore">⬆ Restore from backup…</button><input type="file" id="bkFile" accept=".json,application/json" class="hidden"></div>
+    <div class="flex flex-wrap gap-2 mt-3"><button class="btn text-sm px-3 py-2 rounded-md border border-slate-300 bg-white" data-act="bk-download">⬇ Save backup file</button><button class="btn text-sm px-3 py-2 rounded-md border border-slate-300 bg-white" data-act="bk-restore">⬆ Restore from backup…</button><input type="file" id="bkFile" accept=".json,application/json" class="hidden"></div>
     <div class="text-xs text-slate-400 mt-4">App version ${esc(P.version)}</div></div>
   <div class="card p-5"><div class="font-bold mb-3">My account</div>
     <div class="text-sm mb-1">Name: <b>${esc(ACC.profile)}</b></div><div class="text-sm mb-3">Username: <b>${esc(ACC.username)}</b></div>
@@ -975,7 +975,7 @@ document.addEventListener('click', async (e) => {
     else if (a === 'set-save') { [1, 2, 3, 4].forEach((n) => { S.settings.bedPrices[n] = num($('bp' + n).value); }); S.settings.admission = { admissionFee: num($('sAdm').value), deposit: num($('sDep').value), formFee: num($('sForm').value) }; await persist(); $('admDeposit').dataset.touched = ''; toast('Settings saved.'); }
     else if (a === 'open-folder') { const name = await P.backup.chooseFolder(token); toast('Save folder set: ' + name + '. Press 💾 Save to write the reports there.'); renderSettings(); }
     else if (a === 'cl-check') { if (!navigator.onLine) throw new Error('No internet right now.'); const g = await P.account.ping(); toast(g.driveReady ? 'Connected. Google Drive backup is ready.' : 'Connected. Google Drive backup is not ready yet.'); renderSettings(); }
-    else if (a === 'bk-download') { await P.backup.download(token); toast('Backup file downloaded.'); }
+    else if (a === 'bk-download') { const r = await P.backup.download(token); toast(r && r.where === 'folder' ? `Backup saved in your folder: ${r.path}` : 'Backup file downloaded (no save folder chosen — it went to Downloads).'); }
     else if (a === 'bk-restore') { const fi = $('bkFile'); fi.value = ''; fi.onchange = () => restoreFrom(fi.files[0]); fi.click(); }
     else if (a === 'regen') { toast('Rebuilding all PDFs…'); STATUS = await P.reports.regenerate(token); updateSaveUi(); toast(STATUS.errors ? STATUS.message : 'All PDFs rebuilt.', !!STATUS.errors); }
     else if (a === 'acc-save') { await P.account.changePassword(token, $('acOld').value, $('acNew').value); $('acOld').value = ''; $('acNew').value = ''; toast('Password changed.'); }

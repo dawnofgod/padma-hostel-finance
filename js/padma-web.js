@@ -6,7 +6,7 @@
 'use strict';
 (function () {
   const { dates, logic, db, reports } = window.PadmaCore;
-  const APP_VERSION = '5.7.5';
+  const APP_VERSION = '5.7.6';
   const BACKUP_DIR = 'Backup';
   const BACKUP_FILE = 'padma-data.json';
 
@@ -588,14 +588,26 @@
   })();
 
   // ---------------- backup file download / restore ----------------
+  // Saves into <save folder>/Backup when a save folder is chosen; otherwise the browser downloads it.
   async function downloadBackup() {
     const t = dates.today();
+    try {
+      const h = await getFolder();
+      if (h && (await folderPermission(h, true)) === 'granted') {
+        const name = `Padma Hostel Backup ${t.bs.str}.json`;
+        await writeFile(h, `${BACKUP_DIR}/${name}`, JSON.stringify(state));
+        await writeFile(h, `${BACKUP_DIR}/${BACKUP_FILE}`, JSON.stringify(state));
+        await kvSet('lastAutoBackup', new Date().toISOString());
+        return { where: 'folder', path: `${h.name}/${BACKUP_DIR}/${name}` };
+      }
+    } catch (e) { console.warn('backup to folder failed, downloading instead', e); }
     const blob = new Blob([JSON.stringify(state)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `Padma Hostel Backup ${t.bs.str}.json`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    return { where: 'downloads', path: a.download };
   }
   // Reads a backup made by this app, by Padma Hostel Finance, or by the old desktop app (padma-data-v3.json).
   async function readBackupFile(file) {
@@ -697,7 +709,7 @@
       return { students: count('students'), records: count('income') + count('expenditure') + count('fees'), modifiedTime: out.modifiedTime };
     },
     backup: {
-      download: async (token) => { guard(token); await downloadBackup(); return true; },
+      download: async (token) => { guard(token); return downloadBackup(); },
       read: async (token, file) => { guard(token); return readBackupFile(file); },
       restore: async (token, data) => { guard(token); if (!data.settings.sectionsSet && state.settings.sectionsSet) { data.settings.sections = state.settings.sections; data.settings.sectionsSet = true; } await storeState(data); await kvDel('manifest'); dirty = true; notify(); return state; },
       folderInfo: async (token) => { guard(token); return folderInfo(); },
