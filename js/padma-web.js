@@ -6,7 +6,7 @@
 'use strict';
 (function () {
   const { dates, logic, db, reports } = window.PadmaCore;
-  const APP_VERSION = '5.7.8';
+  const APP_VERSION = '5.7.9';
   const BACKUP_DIR = 'Backup';
   const BACKUP_FILE = 'padma-data.json';
 
@@ -72,7 +72,7 @@
   async function switchProfile(oldUser, newUser) {
     await ready;
     clearTimeout(autoTimer); clearTimeout(driveTimer);
-    await kvSet('profile:' + oldUser, { state, folder: (await kvGet('folder')) || null, manifest: (await kvGet('manifest')) || null, meta: (await kvGet('meta')) || null });
+    await kvSet('profile:' + oldUser, { state, folder: (await kvGet('folder')) || null, manifest: (await kvGet('manifest')) || null, meta: (await kvGet('meta')) || null, layout: (await kvGet('folderLayout')) || 0 });
     const mine = await kvGet('profile:' + newUser);
     let next = mine && mine.state;
     if (!next) { try { const out = await Client.myBackup(); if (out && out.data && out.data.branches) next = out.data; } catch (e) { console.warn('no online backup for this profile', e); } }
@@ -80,6 +80,7 @@
     if (mine && mine.folder) await kvSet('folder', mine.folder); else await kvDel('folder');
     if (mine && mine.manifest) await kvSet('manifest', mine.manifest); else await kvDel('manifest');
     if (mine && mine.meta) await kvSet('meta', mine.meta); else await kvDel('meta');
+    await kvSet('folderLayout', mine ? (mine.layout || 0) : 2);
     state = db.normalize(next || db.defaultState());
     await kvSet('state', state);
     dirty = false; notify();
@@ -167,8 +168,16 @@
     if (!folderSupported) throw new Error('Choosing a folder needs Microsoft Edge or Google Chrome.');
     const h = await window.showDirectoryPicker({ id: 'padma-reports', mode: 'readwrite' });
     await kvSet('folder', h);
-    await kvDel('manifest'); // new folder: every PDF will be written again
+    await kvDel('manifest'); await kvSet('folderLayout', 2); // new folder: every PDF will be written again
     return h.name;
+  }
+  // Every profile writes into its own sub-folder "Name (username)" inside the chosen folder – the same name
+  // as its Google Drive folder – so two hostels can never mix files, even if they pick the same folder.
+  async function profileDir(h) {
+    const a = await kvGet('account'); const u = a && a.user;
+    if (!u || !u.username) return h;
+    const name = `${String(u.profile || u.username || 'User').replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 60)} (${u.username})`;
+    return dirAt(h, [name], true);
   }
   // Returns a usable folder handle or throws a friendly error. `ask` may show the browser's permission prompt.
   async function usableFolder(ask) {
@@ -178,7 +187,12 @@
       await chooseFolder(); h = await getFolder();
     }
     if ((await folderPermission(h, ask)) !== 'granted') throw new Error('Please allow the app to use the save folder (press Save again and choose "Allow").');
-    return h;
+    if ((await kvGet('folderLayout')) !== 2) { // PDFs used to sit straight in the chosen folder: tidy them away once
+      const old = (await kvGet('manifest')) || {};
+      for (const rel of Object.keys(old)) await removeFile(h, rel);
+      await kvDel('manifest'); await kvSet('folderLayout', 2);
+    }
+    return profileDir(h);
   }
   async function dirAt(root, parts, create = true) {
     let d = root;
@@ -209,7 +223,7 @@
       try {
         const h = await getFolder();
         if (!h || (await folderPermission(h, false)) !== 'granted') return;
-        await writeFile(h, `${BACKUP_DIR}/${BACKUP_FILE}`, JSON.stringify(state));
+        await writeFile(await profileDir(h), `${BACKUP_DIR}/${BACKUP_FILE}`, JSON.stringify(state));
         await kvSet('lastAutoBackup', new Date().toISOString());
       } catch (e) { console.warn('auto backup failed', e); }
     }, 3000);
@@ -614,11 +628,11 @@
     try {
       const h = await getFolder();
       if (h && (await folderPermission(h, true)) === 'granted') {
-        const name = `Padma Hostel Backup ${t.bs.str}.json`;
-        await writeFile(h, `${BACKUP_DIR}/${name}`, JSON.stringify(state));
-        await writeFile(h, `${BACKUP_DIR}/${BACKUP_FILE}`, JSON.stringify(state));
+        const name = `Padma Hostel Backup ${t.bs.str}.json`; const d = await profileDir(h);
+        await writeFile(d, `${BACKUP_DIR}/${name}`, JSON.stringify(state));
+        await writeFile(d, `${BACKUP_DIR}/${BACKUP_FILE}`, JSON.stringify(state));
         await kvSet('lastAutoBackup', new Date().toISOString());
-        return { where: 'folder', path: `${h.name}/${BACKUP_DIR}/${name}` };
+        return { where: 'folder', path: `${h.name}/${d === h ? '' : d.name + '/'}${BACKUP_DIR}/${name}` };
       }
     } catch (e) { console.warn('backup to folder failed, downloading instead', e); }
     const blob = new Blob([JSON.stringify(state)], { type: 'application/json' });
