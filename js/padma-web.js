@@ -6,7 +6,7 @@
 'use strict';
 (function () {
   const { dates, logic, db, reports } = window.PadmaCore;
-  const APP_VERSION = '5.8.0';
+  const APP_VERSION = '5.8.1';
   const BACKUP_DIR = 'Backup';
   const BACKUP_FILE = 'padma-data.json';
 
@@ -89,7 +89,7 @@
   // True when this browser holds no hostel records at all (e.g. a new computer, before any entry).
   const emptyState = (st) => !st || logic.BRANCH_IDS.every((b) => ['students', 'records', 'income', 'expenditure', 'fees'].every((k) => !st.branches[b][k].length));
 
-  async function wipeRecords() {
+  async function wipeRecords(mine = true) {
     await ready;
     if (!state) state = db.normalize((await kvGet('state')) || db.defaultState());
     await kvSet('preReset', { at: new Date().toISOString(), state });
@@ -101,7 +101,7 @@
     }
     await storeState(next);
     await kvDel('manifest'); await kvDel('driveManifest');
-    const a = await kvGet('account'); if (a) { a.copyHash = 'wiped'; await kvSet('account', a); }
+    const a = await kvGet('account'); if (a) { a.copyHash = mine ? 'wiped' : ''; await kvSet('account', a); }
   }
   async function storeState(next) {
     const prev = await kvGet('state');
@@ -479,7 +479,8 @@
         const seen = Number(await kvGet('resetSeen')) || 0;
         if (out.user.resetAt && Number(out.user.resetAt) > seen) {
           await kvSet('resetSeen', Number(out.user.resetAt));
-          await wipeRecords();
+          await wipeRecords(false); // the admin's reset: clear what this computer had, then take what was entered online since
+          try { const bk = await myBackup(); if (bk && bk.data && bk.data.branches && !emptyState(db.normalize(bk.data))) { state = db.normalize(bk.data); await kvSet('state', state); dirty = true; notify(); } } catch (e) { /* nothing online yet */ }
           resetListeners.forEach((cb) => { try { cb(); } catch { /* ignore */ } });
         }
         await sendCopy();
