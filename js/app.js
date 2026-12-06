@@ -21,6 +21,8 @@ const pickers = {};
 const B = () => S.branches[branch];
 const nowBs = () => D.today();
 const monthName = (m) => D.MONTHS[m - 1];
+// Charge-by-days always counts a month as 30 days (17,000 for 12 days = 17,000 × 12 ÷ 30 = 6,800).
+const FEE_MONTH_DAYS = 30;
 const bedPrice = (beds) => S.settings.bedPrices[P.logic.bedTypeOf(beds)] || 0;
 // Each room can have its own monthly price per student; otherwise the bed-rate from Settings.
 const roomPrice = (r) => (r && num(r.price)) || (r ? bedPrice(r.beds.length) : 0);
@@ -631,9 +633,9 @@ function calcBill() {
   const rent = num($('admMonthlyRent').value);
   // charge by days: the first month's bed fee for only part of the month (rent × days ÷ days in that month)
   const ad = D.parse(pickers.admAdmissionPicker ? pickers.admAdmissionPicker.get() : '') || nowBs().bs;
-  const dim = D.daysInMonth(ad.year, ad.month); $('billDim').textContent = dim;
+  const dim = FEE_MONTH_DAYS; $('billDim').textContent = dim;
   const daysOn = $('billDaysOn').checked;
-  if (daysOn && $('billDays').dataset.touched !== '1') $('billDays').value = dim - ad.day + 1;
+  if (daysOn && $('billDays').dataset.touched !== '1') $('billDays').value = Math.min(dim, D.daysInMonth(ad.year, ad.month) - ad.day + 1); // days left in the month
   const days = Math.max(1, Math.min(dim, num($('billDays').value) || dim));
   const part = daysOn ? Math.round((rent * days) / dim) : rent;
   $('billDays').disabled = !daysOn;
@@ -1023,7 +1025,7 @@ function payModal(stuId) {
   const due = row.status === 'unpaid' ? row.expected : row.due;
   modal({ title: `Receive fee — ${row.s.name}`, body: `<div class="text-xs text-slate-500 mb-3">${monthName(v.m)} ${v.y} · Room ${esc(row.s.room)} · ${row.s.bed} Bed · fee ${money(row.expected)}${row.paid || row.discount ? ` · still due ${money(due)}` : ''}</div>
     ${field('Amount received (Rs.)', inp('amount', due, 'type="number"'))}
-    <label class="flex items-center gap-2 text-sm mb-1 cursor-pointer"><input type="checkbox" id="payDays"> Charge by days: <input id="payDaysN" type="number" min="1" class="field-input" style="width:70px;padding:4px 6px" disabled> of ${D.daysInMonth(v.y, v.m)} days</label>
+    <label class="flex items-center gap-2 text-sm mb-1 cursor-pointer"><input type="checkbox" id="payDays"> Charge by days: <input id="payDaysN" type="number" min="1" class="field-input" style="width:70px;padding:4px 6px" disabled> of ${FEE_MONTH_DAYS} days</label>
     <div id="payDaysTxt" class="text-xs text-sky-700 mb-2 hidden"></div>
     <label class="flex items-center gap-2 text-sm mb-3 cursor-pointer"><input type="checkbox" id="payDisc"> Give discount</label>
     <div id="payDiscBox" class="hidden">${field('Discount (Rs.)', inp('discount', 0, 'type="number"'))}</div>
@@ -1044,7 +1046,7 @@ function payModal(stuId) {
     } });
   makePicker('payDate', nowBs().bs.str);
   // charge by days: this month's fee only for part of the month (fee × days ÷ days in the month)
-  const dim = D.daysInMonth(v.y, v.m);
+  const dim = FEE_MONTH_DAYS;
   function partDays() { if (!$('payDays').checked) return null; const days = Math.max(1, Math.min(dim, num($('payDaysN').value) || dim)); return { days, dim, part: Math.round((row.expected * days) / dim) }; }
   const curDue = () => { const pd = partDays(); return Math.max(0, (pd ? pd.part : row.expected) - row.paid - row.discount); };
   const showDays = () => { const pd = partDays(); $('payDaysN').disabled = !pd; $('payDaysTxt').classList.toggle('hidden', !pd); if (pd) $('payDaysTxt').textContent = `${money(row.expected)} × ${pd.days} ÷ ${dim} days = ${money(pd.part)}`; document.querySelector('[name=amount]').value = curDue(); fill(); };
