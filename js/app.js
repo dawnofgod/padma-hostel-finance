@@ -629,27 +629,37 @@ function onRoomChange() {
 // only the bed fee comes from the room's price, and a lower bed fee is a discount.
 function calcBill() {
   const rent = num($('admMonthlyRent').value);
-  if ($('billBed').dataset.touched !== '1') $('billBed').value = rent || '';
+  // charge by days: the first month's bed fee for only part of the month (rent × days ÷ days in that month)
+  const ad = D.parse(pickers.admAdmissionPicker ? pickers.admAdmissionPicker.get() : '') || nowBs().bs;
+  const dim = D.daysInMonth(ad.year, ad.month); $('billDim').textContent = dim;
+  const daysOn = $('billDaysOn').checked;
+  if (daysOn && $('billDays').dataset.touched !== '1') $('billDays').value = dim - ad.day + 1;
+  const days = Math.max(1, Math.min(dim, num($('billDays').value) || dim));
+  const part = daysOn ? Math.round((rent * days) / dim) : rent;
+  $('billDays').disabled = !daysOn;
+  $('billDaysTxt').classList.toggle('hidden', !daysOn);
+  if (daysOn) $('billDaysTxt').textContent = `${money(rent)} × ${days} ÷ ${dim} days = ${money(part)} for ${monthName(ad.month)}`;
+  if ($('billBed').dataset.touched !== '1') $('billBed').value = part || '';
   const v = { billAdm: num($('billAdm').value), billForm: num($('billForm').value), billDep: num($('billDep').value), billBed: num($('billBed').value) };
-  const std = { billAdm: v.billAdm, billForm: v.billForm, billDep: v.billDep, billBed: rent };
+  const std = { billAdm: v.billAdm, billForm: v.billForm, billDep: v.billDep, billBed: part };
   const total = v.billAdm + v.billForm + v.billDep + v.billBed;
-  const disc = Math.max(0, rent - v.billBed);
-  $('billBed').classList.toggle('bill-changed', v.billBed !== rent);
+  const disc = Math.max(0, part - v.billBed);
+  $('billBed').classList.toggle('bill-changed', v.billBed !== part);
   ['billAdm', 'billForm', 'billDep'].forEach((k) => $(k).classList.remove('bill-changed'));
   $('billDiscRow').classList.toggle('hidden', !disc); $('billDisc').textContent = '− ' + money(disc);
-  $('billReset').classList.toggle('hidden', v.billBed === rent);
+  $('billReset').classList.toggle('hidden', v.billBed === part && !daysOn);
   $('calcTotal').textContent = money(total);
-  const lower = v.billBed > 0 && rent > 0 && v.billBed < rent;
+  const lower = !daysOn && v.billBed > 0 && rent > 0 && v.billBed < rent;
   $('billEveryRow').classList.toggle('hidden', !lower);
   if (lower) $('billEveryTxt').textContent = `Monthly fee ${money(v.billBed)} every month (not ${money(rent)}) — untick if only the first month is cheaper`;
-  return { ...v, disc, std };
+  return { ...v, disc, std, days: daysOn ? days : 0, dim };
 }
 function lockBill(lock) { // only the bed fee is locked (it comes from the room); the other amounts are always typed
   $('billBed').readOnly = lock;
   $('billEdit').textContent = lock ? '✏ Edit bed fee' : '✔ Done'; $('billEdit').classList.toggle('on', !lock);
   if (!lock) $('billBed').focus();
 }
-function resetBill() { lockBill(true); ['billAdm', 'billForm', 'billBed', 'billDep', 'admDeposit'].forEach((k) => { $(k).dataset.touched = ''; $(k).value = ''; }); $('billDiscNote').value = ''; $('billEvery').checked = true; calcBill(); }
+function resetBill() { lockBill(true); ['billAdm', 'billForm', 'billBed', 'billDep', 'admDeposit'].forEach((k) => { $(k).dataset.touched = ''; $(k).value = ''; }); $('billDiscNote').value = ''; $('billEvery').checked = true; $('billDaysOn').checked = false; $('billDays').dataset.touched = ''; $('billDays').value = ''; calcBill(); }
 function clearAdmission() {
   document.querySelectorAll('#tab-admission input[type=text], #tab-admission input:not([type]), #tab-admission input[type=number]').forEach((i) => { if (!['admMonthlyRent', 'admDeposit'].includes(i.id)) i.value = ''; });
   $('admBloodGroup').value = ''; photoData = ''; resetScan(); $('photoPreview').classList.add('hidden'); $('photoPlaceholder').classList.remove('hidden');
@@ -777,7 +787,7 @@ async function saveAdmission() {
   const adm = pickers.admAdmissionPicker.get(); const b = B(); const id = uid('REC'); const stuId = uid('STU');
   const bill = calcBill(); const rent = num($('admMonthlyRent').value);
   const fees = { admissionFee: bill.billAdm, formFee: bill.billForm, deposit: bill.billDep, bedFee: bill.billBed, monthlyRent: rent, discount: bill.disc, discountNote: bill.disc ? $('billDiscNote').value.trim() : '',
-    std: { admissionFee: bill.std.billAdm, formFee: bill.std.billForm, deposit: bill.std.billDep, bedFee: bill.std.billBed } };
+    std: { admissionFee: bill.std.billAdm, formFee: bill.std.billForm, deposit: bill.std.billDep, bedFee: bill.std.billBed }, days: bill.days, daysInMonth: bill.days ? bill.dim : 0 };
   const food = (document.querySelector('input[name=admFood]:checked') || {}).value || '';
   const g = (x) => $(x).value.trim();
   const rec = { id, studentId: stuId, roomId: room.id, bedIndex: +bedIdx, name, dob: pickers.admDobPicker.get(), whatsapp: g('admWhatsapp'), email: g('admEmail'), bloodGroup: $('admBloodGroup').value, district: g('admDistrict'), municipality: g('admMunicipality'), ward: g('admWard'), street: g('admStreet'), citizenship: g('admCitizenship'), institute: g('admInstitute'), shift: g('admShift'), level: g('admLevel'), foodPreference: food, health: g('admHealth'), fatherName: g('admFather'), motherName: g('admMother'), guardianName: g('admGuardian'), spouseName: g('admSpouse'), spousePhone: g('admSpousePhone'), spouseOccupation: g('admSpouseOccupation'), applicationDate: pickers.admAppDatePicker.get(), relation: g('admRelation'), emergencyPhone: g('admEmergencyPhone'), occupation: g('admOccupation'), guardianAddress: g('admGuardianAddress'), nameNepali: g('admNameNp'), formNo: g('admFormNo'), fatherPhone: g('admFatherPhone'), fatherOccupation: g('admFatherOccupation'), motherPhone: g('admMotherPhone'), motherOccupation: g('admMotherOccupation'), stayDuration: g('admStay'), scanned: !!scanState, bookingDate: pickers.admBookingPicker.get(), admissionDate: adm, admissionDateBS: adm, roomLabel: room.label, roomNo: 'Bed ' + (+bedIdx + 1), approvedBy: g('admApprovedBy'), photo: photoData, paid: $('admPaid').checked, createdAt: new Date().toISOString(), ...fees };
@@ -793,8 +803,8 @@ async function saveAdmission() {
     inc('Admission Fee', fees.admissionFee, fees.std.admissionFee); inc('Form Fee', fees.formFee, fees.std.formFee); inc(DEP, fees.deposit, fees.std.deposit, true);
     if (fees.bedFee > 0) {
       const fid = uid('FEE');
-      b.fees.push({ id: fid, studentId: stuId, studentName: name, room: room.number, bed: P.logic.bedTypeOf(room.beds.length), forMonth: ym(adm), expected: fees.bedFee, amount: fees.bedFee, discount: Math.max(0, rent - fees.bedFee), note: fees.bedFee < rent ? (fees.discountNote || 'Discount at admission') : '', dateBS: adm, dateAD: ad, ref });
-      b.income.push({ id: uid('INC'), dateBS: adm, dateAD: ad, category: 'Monthly Fee', description: `${name} — ${room.label} — ${monthName(+adm.slice(5, 7))} fee (first month)${fees.bedFee < rent ? ' · discount ' + money(rent - fees.bedFee) : ''}`, amount: fees.bedFee, ref, refundable: false });
+      b.fees.push({ id: fid, studentId: stuId, studentName: name, room: room.number, bed: P.logic.bedTypeOf(room.beds.length), forMonth: ym(adm), expected: fees.bedFee, amount: fees.bedFee, discount: Math.max(0, fees.std.bedFee - fees.bedFee), note: [fees.days ? `${fees.days} of ${fees.daysInMonth} days` : '', fees.bedFee < fees.std.bedFee ? (fees.discountNote || 'Discount at admission') : ''].filter(Boolean).join(' · '), dateBS: adm, dateAD: ad, ref });
+      b.income.push({ id: uid('INC'), dateBS: adm, dateAD: ad, category: 'Monthly Fee', description: `${name} — ${room.label} — ${monthName(+adm.slice(5, 7))} fee (first month)${fees.days ? ` · ${fees.days} of ${fees.daysInMonth} days` : ''}${fees.bedFee < fees.std.bedFee ? ' · discount ' + money(fees.std.bedFee - fees.bedFee) : ''}`, amount: fees.bedFee, ref, refundable: false });
     }
   }
   await persist(); lastAdm = id;
@@ -914,25 +924,36 @@ function payModal(stuId) {
   const due = row.status === 'unpaid' ? row.expected : row.due;
   modal({ title: `Receive fee — ${row.s.name}`, body: `<div class="text-xs text-slate-500 mb-3">${monthName(v.m)} ${v.y} · Room ${esc(row.s.room)} · ${row.s.bed} Bed · fee ${money(row.expected)}${row.paid || row.discount ? ` · still due ${money(due)}` : ''}</div>
     ${field('Amount received (Rs.)', inp('amount', due, 'type="number"'))}
+    <label class="flex items-center gap-2 text-sm mb-1 cursor-pointer"><input type="checkbox" id="payDays"> Charge by days: <input id="payDaysN" type="number" min="1" class="field-input" style="width:70px;padding:4px 6px" disabled> of ${D.daysInMonth(v.y, v.m)} days</label>
+    <div id="payDaysTxt" class="text-xs text-sky-700 mb-2 hidden"></div>
     <label class="flex items-center gap-2 text-sm mb-3 cursor-pointer"><input type="checkbox" id="payDisc"> Give discount</label>
     <div id="payDiscBox" class="hidden">${field('Discount (Rs.)', inp('discount', 0, 'type="number"'))}</div>
     ${field('Date received (B.S.)', '<div id="payDate" class="bs-date-group"></div>')}
     ${field('Reason / note (optional)', inp('note', '', 'placeholder="e.g. old price Rs. 14,500, festival discount"'))}`,
     onOk: async (val) => {
       const amount = num(val.amount); const disc = $('payDisc').checked ? num(val.discount) : 0;
+      const pd = partDays(); const fee = pd ? pd.part : row.expected; const dueNow = Math.max(0, fee - row.paid - row.discount);
       if (amount < 0 || disc < 0) return 'Amounts cannot be negative.';
       if (amount <= 0 && disc <= 0) return 'Enter the amount received or a discount.';
-      if (amount + disc > due) return `Amount + discount is more than the fee due (${money(due)}).`;
-      const note = String(val.note || '').trim();
+      if (amount + disc > dueNow) return `Amount + discount is more than the fee due (${money(dueNow)}).`;
+      const note = [pd ? `${pd.days} of ${pd.dim} days` : '', String(val.note || '').trim()].filter(Boolean).join(' · ');
       const dt = pickers.payDate.get(); const fid = uid('FEE'); const b = B();
-      b.fees.push({ id: fid, studentId: row.s.id, studentName: row.s.name, room: row.s.room, bed: row.s.bed, forMonth: key, expected: row.expected, amount, discount: disc, note, dateBS: dt, dateAD: adOf(dt), ref: 'fee:' + fid });
-      if (amount > 0) b.income.push({ id: uid('INC'), dateBS: dt, dateAD: adOf(dt), category: 'Monthly Fee', description: `${row.s.name} — Room ${row.s.room} — ${monthName(v.m)} fee${disc ? ` (discount ${money(disc)})` : ''}`, amount, ref: 'fee:' + fid, refundable: false });
+      if (pd) b.fees.filter((f) => f.studentId === row.s.id && f.forMonth === key).forEach((f) => { f.expected = fee; }); // the month's fee is now the part for these days
+      b.fees.push({ id: fid, studentId: row.s.id, studentName: row.s.name, room: row.s.room, bed: row.s.bed, forMonth: key, expected: fee, amount, discount: disc, note, dateBS: dt, dateAD: adOf(dt), ref: 'fee:' + fid });
+      if (amount > 0) b.income.push({ id: uid('INC'), dateBS: dt, dateAD: adOf(dt), category: 'Monthly Fee', description: `${row.s.name} — Room ${row.s.room} — ${monthName(v.m)} fee${pd ? ` (${pd.days} of ${pd.dim} days)` : ''}${disc ? ` (discount ${money(disc)})` : ''}`, amount, ref: 'fee:' + fid, refundable: false });
       await persist(); renderMonthly(); toast(disc ? `Saved: ${money(amount)} received + ${money(disc)} discount.` : 'Payment recorded in Income.');
     } });
   makePicker('payDate', nowBs().bs.str);
+  // charge by days: this month's fee only for part of the month (fee × days ÷ days in the month)
+  const dim = D.daysInMonth(v.y, v.m);
+  function partDays() { if (!$('payDays').checked) return null; const days = Math.max(1, Math.min(dim, num($('payDaysN').value) || dim)); return { days, dim, part: Math.round((row.expected * days) / dim) }; }
+  const curDue = () => { const pd = partDays(); return Math.max(0, (pd ? pd.part : row.expected) - row.paid - row.discount); };
+  const showDays = () => { const pd = partDays(); $('payDaysN').disabled = !pd; $('payDaysTxt').classList.toggle('hidden', !pd); if (pd) $('payDaysTxt').textContent = `${money(row.expected)} × ${pd.days} ÷ ${dim} days = ${money(pd.part)}`; document.querySelector('[name=amount]').value = curDue(); fill(); };
+  $('payDays').onchange = () => { if ($('payDays').checked && !$('payDaysN').value) $('payDaysN').value = dim; showDays(); };
+  $('payDaysN').addEventListener('input', showDays);
   // ticking "Give discount" fills the gap between the fee due and the amount typed
   let touched = false;
-  const fill = () => { if (!$('payDisc').checked || touched) return; const a = num(document.querySelector('[name=amount]').value); document.querySelector('[name=discount]').value = Math.max(0, due - a); };
+  const fill = () => { if (!$('payDisc').checked || touched) return; const a = num(document.querySelector('[name=amount]').value); document.querySelector('[name=discount]').value = Math.max(0, curDue() - a); };
   $('payDisc').onchange = () => { $('payDiscBox').classList.toggle('hidden', !$('payDisc').checked); touched = false; fill(); };
   document.querySelector('[name=amount]').addEventListener('input', fill);
   document.querySelector('[name=discount]').addEventListener('input', () => { touched = true; });
@@ -1145,7 +1166,9 @@ function initApp() {
   const t = nowBs().bs.str;
   makePicker('admDobPicker', '2060-01-01', 1990, nowBs().bs.year); makePicker('admAppDatePicker', t); makePicker('admBookingPicker', t); makePicker('admAdmissionPicker', t);
   pickers.admBookingPicker.onChange = (s) => { $('admBookingAD').textContent = adOf(s); };
-  pickers.admAdmissionPicker.onChange = (s) => { $('admAdmissionAD').textContent = adOf(s); };
+  pickers.admAdmissionPicker.onChange = (s) => { $('admAdmissionAD').textContent = adOf(s); calcBill(); };
+  $('billDaysOn').onchange = () => { $('billDays').dataset.touched = ''; $('billBed').dataset.touched = ''; calcBill(); };
+  $('billDays').oninput = () => { $('billDays').dataset.touched = '1'; $('billBed').dataset.touched = ''; calcBill(); };
   $('admBookingAD').textContent = adOf(t); $('admAdmissionAD').textContent = adOf(t);
   $('admRoom').onchange = onRoomChange; $('admMonthlyRent').oninput = calcBill; $('admDeposit').oninput = () => { $('billDep').value = $('admDeposit').value; calcBill(); };
   ['billAdm', 'billForm', 'billBed'].forEach((k) => { $(k).oninput = () => { $(k).dataset.touched = '1'; calcBill(); }; });

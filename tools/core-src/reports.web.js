@@ -195,7 +195,7 @@ function admissionHtml(rec, br) {
   const total = (Number(rec.admissionFee) || 0) + (Number(rec.deposit) || 0) + (Number(rec.formFee) || 0) + (Number(rec.bedFee) || 0);
   const monthly = rec.everyMonth ? (Number(rec.bedFee) || 0) : (Number(rec.monthlyRent) || Number(rec.bedFee) || 0);
   const std = rec.std || {};
-  const line = (label, k) => { const f = Number(rec[k]) || 0; const s = Number(std[k]) || 0; return `<tr><td>${label}${s > f ? ` <small>(standard Rs. ${rs(s)} − discount Rs. ${rs(s - f)})</small>` : ''}</td><td class="r">${rs(f)}</td></tr>`; };
+  const line = (label, k) => { const f = Number(rec[k]) || 0; const s = Number(std[k]) || 0; const dd = k === 'bedFee' && Number(rec.days) ? ` <small>(${rec.days} of ${rec.daysInMonth} days of Rs. ${rs(rec.monthlyRent)})</small>` : ''; return `<tr><td>${label}${dd}${s > f ? ` <small>(standard Rs. ${rs(s)} − discount Rs. ${rs(s - f)})</small>` : ''}</td><td class="r">${rs(f)}</td></tr>`; };
   const appDate = rec.applicationDate || rec.bookingDate || rec.admissionDate || '';
   return `<!doctype html><html><head><meta charset="utf-8"><title>Admission – ${esc(rec.name)}</title><style>
 @page { size: A4 portrait; margin: 0; }

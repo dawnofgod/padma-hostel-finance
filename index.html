@@ -269,6 +269,8 @@
             <div class="flex justify-between items-center"><span class="text-slate-400">Deposit (refundable)</span><input id="billDep" type="number" min="0" class="bill-in mono" placeholder="0"></div>
             <div class="flex justify-between items-center"><span class="text-slate-400">Form Fee</span><input id="billForm" type="number" min="0" class="bill-in mono" placeholder="0"></div>
             <div class="flex justify-between items-center"><span class="text-slate-400">Bed Fee (1st month)</span><input id="billBed" type="number" min="0" class="bill-in mono" readonly></div>
+            <label class="flex items-center gap-2 text-xs cursor-pointer" style="color:#93c5fd"><input id="billDaysOn" type="checkbox"> Charge by days: <input id="billDays" type="number" min="1" max="32" class="bill-in mono" style="width:56px;text-align:center"> of <span id="billDim">30</span> days</label>
+            <div id="billDaysTxt" class="hidden text-[11px]" style="color:#93c5fd"></div>
             <div id="billDiscRow" class="hidden">
               <div class="flex justify-between items-center"><span style="color:#4ade80">Discount given</span><span id="billDisc" class="mono" style="color:#4ade80"></span></div>
               <input id="billDiscNote" class="bill-note mt-2" placeholder="Discount reason (optional)">
