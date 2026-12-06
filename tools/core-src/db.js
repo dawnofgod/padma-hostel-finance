@@ -60,7 +60,7 @@ function normalizeBranch(id, input) {
   }
   for (const r of out.income) { r.amount = num(r.amount); r.ref = r.ref || ''; r.description = r.description || ''; if (!r.id) r.id = uid('INC'); }
   for (const r of out.expenditure) { r.amount = num(r.amount); r.description = r.description || ''; if (!r.id) r.id = uid('EXP'); }
-  for (const f of out.fees) { f.amount = num(f.amount); f.expected = num(f.expected); if (!f.id) f.id = uid('FEE'); }
+  for (const f of out.fees) { f.amount = num(f.amount); f.expected = num(f.expected); f.discount = num(f.discount); f.note = String(f.note || ''); if (!f.id) f.id = uid('FEE'); }
   const curYm = logic.ymOf(dates.today().bs.str);
   for (const st of out.students) {
     if (!st.id) st.id = uid('STU');

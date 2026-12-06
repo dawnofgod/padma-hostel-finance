@@ -161,12 +161,14 @@ function feeStatus(branch, ym) {
   }
   return [...rows.values()].map(({ s, pays }) => {
     const paid = sum(pays);
+    const discount = pays.reduce((a, p) => a + (Number(p.discount) || 0), 0);
     const exp = Math.max(0, ...pays.map((p) => Number(p.expected) || 0)) || Number(s.fee) || 0;
-    const due = Math.max(0, exp - paid);
+    const due = Math.max(0, exp - paid - discount);
     return {
-      s, expected: exp, paid, due,
-      status: paid <= 0 ? 'unpaid' : due > 0 ? 'part' : 'paid',
-      dates: pays.map((p) => p.dateBS).sort(),
+      s, expected: exp, paid, due, discount,
+      status: paid <= 0 && discount <= 0 ? 'unpaid' : due > 0 ? 'part' : discount > 0 ? 'discount' : 'paid',
+      dates: pays.filter((p) => Number(p.amount) > 0).map((p) => p.dateBS).sort(),
+      notes: pays.map((p) => String(p.note || '').trim()).filter(Boolean),
     };
   }).sort((a, b) => String(a.s.room).localeCompare(String(b.s.room), undefined, { numeric: true }) || a.s.name.localeCompare(b.s.name));
 }
@@ -303,7 +305,7 @@ function normalizeBranch(id, input) {
   }
   for (const r of out.income) { r.amount = num(r.amount); r.ref = r.ref || ''; r.description = r.description || ''; if (!r.id) r.id = uid('INC'); }
   for (const r of out.expenditure) { r.amount = num(r.amount); r.description = r.description || ''; if (!r.id) r.id = uid('EXP'); }
-  for (const f of out.fees) { f.amount = num(f.amount); f.expected = num(f.expected); if (!f.id) f.id = uid('FEE'); }
+  for (const f of out.fees) { f.amount = num(f.amount); f.expected = num(f.expected); f.discount = num(f.discount); f.note = String(f.note || ''); if (!f.id) f.id = uid('FEE'); }
   const curYm = logic.ymOf(dates.today().bs.str);
   for (const st of out.students) {
     if (!st.id) st.id = uid('STU');
@@ -497,12 +499,12 @@ function ledgerReport(kind, y, m, rows, br) {
 }
 
 function feeReport(br, y, m, status) {
-  const complete = status.length > 0 && status.every((x) => x.status === 'paid');
-  const unpaid = status.filter((x) => x.status !== 'paid').length;
-  const label = { paid: 'Paid', part: 'Partly paid', unpaid: 'Not paid' };
+  const complete = status.length > 0 && status.every((x) => x.status === 'paid' || x.status === 'discount');
+  const unpaid = status.filter((x) => x.status !== 'paid' && x.status !== 'discount').length;
+  const label = { paid: 'Paid', part: 'Partly paid', unpaid: 'Not paid', discount: 'Discount' };
   const rows = status.map((x, i) => [
     i + 1, esc(x.s.name), esc(x.s.phone), esc(x.s.room), `${x.s.bed} Bed`, money(x.expected), money(x.paid), money(x.due),
-    esc(x.dates.map((d) => dates.formatBsLong(d)).join(', ') || '—'), `<span class="st-${x.status}">${label[x.status]}</span>`,
+    esc(x.dates.map((d) => dates.formatBsLong(d)).join(', ') || '—'), `<span class="st-${x.status === 'discount' ? 'paid' : x.status}">${label[x.status]}</span>${x.discount ? `<br><small>Discount Rs. ${money(x.discount)}${x.notes && x.notes.length ? ' – ' + esc(x.notes.join('; ')) : ''}</small>` : ''}`,
   ]);
   const body = `
     <div class="banner ${complete ? 'ok' : 'warn'}">${complete ? `✔ All ${status.length} students have paid the fee for ${monthTitle(y, m)}.` : `Incomplete – ${unpaid} of ${status.length} students still have a fee due for ${monthTitle(y, m)}. This file becomes final once everyone has paid.`}</div>
@@ -713,7 +715,7 @@ function buildReports(state, nowYm, opts = {}) {
 
       if (data.fees.some((f) => f.forMonth === ym)) {
         const status = logic.feeStatus(data, ym);
-        const complete = status.length > 0 && status.every((x) => x.status === 'paid');
+        const complete = status.length > 0 && status.every((x) => x.status === 'paid' || x.status === 'discount');
         files.push({ rel: `${base}/${F_FEE}/Monthly Fee Record - ${monthTitle(y, m)}${complete ? '' : ' (INCOMPLETE)'}.pdf`, html: feeReport(br, y, m, status) });
       }
 

@@ -59,12 +59,14 @@ function feeStatus(branch, ym) {
   }
   return [...rows.values()].map(({ s, pays }) => {
     const paid = sum(pays);
+    const discount = pays.reduce((a, p) => a + (Number(p.discount) || 0), 0);
     const exp = Math.max(0, ...pays.map((p) => Number(p.expected) || 0)) || Number(s.fee) || 0;
-    const due = Math.max(0, exp - paid);
+    const due = Math.max(0, exp - paid - discount);
     return {
-      s, expected: exp, paid, due,
-      status: paid <= 0 ? 'unpaid' : due > 0 ? 'part' : 'paid',
-      dates: pays.map((p) => p.dateBS).sort(),
+      s, expected: exp, paid, due, discount,
+      status: paid <= 0 && discount <= 0 ? 'unpaid' : due > 0 ? 'part' : discount > 0 ? 'discount' : 'paid',
+      dates: pays.filter((p) => Number(p.amount) > 0).map((p) => p.dateBS).sort(),
+      notes: pays.map((p) => String(p.note || '').trim()).filter(Boolean),
     };
   }).sort((a, b) => String(a.s.room).localeCompare(String(b.s.room), undefined, { numeric: true }) || a.s.name.localeCompare(b.s.name));
 }

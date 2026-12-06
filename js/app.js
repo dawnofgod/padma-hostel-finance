@@ -805,27 +805,50 @@ function renderMonthly() {
   const b = B(); const v = view.fee; const t = nowBs().bs; if (!v.y) { v.y = t.year; v.m = t.month; }
   const key = v.y + '-' + pad(v.m); const rows = feeRows(b, key);
   const exp = rows.reduce((a, r) => a + r.expected, 0), got = rows.reduce((a, r) => a + r.paid, 0);
-  const allPaid = rows.length && rows.every((r) => r.status === 'paid');
+  const allPaid = rows.length && rows.every((r) => r.status === 'paid' || r.status === 'discount');
   const pays = b.fees.filter((f) => f.forMonth === key).sort((a, c) => (a.dateBS < c.dateBS ? -1 : 1));
   $('tab-monthly').innerHTML = `<div class="flex items-center justify-between mb-4 flex-wrap gap-2"><div><div class="text-lg font-bold">Monthly Fee — ${esc(BR[branch].name)}</div><div class="text-xs text-slate-500 mono">${allPaid ? 'Everyone has paid — the PDF is marked final.' : 'The PDF stays marked (INCOMPLETE) until everyone has paid.'}</div></div><div class="flex gap-2">${monthPicker('fee', false, 'fee')}</div></div>
   <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">${[['EXPECTED', exp, ''], ['COLLECTED', got, 'text-emerald-600'], ['DUE', Math.max(0, exp - got), 'text-rose-600'], ['STUDENTS', rows.length, '']].map(([l, n, c]) => `<div class="card p-4"><div class="text-[11px] mono text-slate-500">${l}</div><div class="stat-num text-xl font-bold ${c}">${l === 'STUDENTS' ? n : money(n)}</div></div>`).join('')}</div>
   <div class="card p-2 mb-5"><div class="scroll"><table class="sheet"><thead><tr><th>#</th><th>Student</th><th>Phone</th><th>Room</th><th>Bed</th><th class="r">Fee</th><th class="r">Paid</th><th class="r">Due</th><th>Status</th><th>Paid on</th><th></th></tr></thead><tbody>
-  ${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.s.name)}${r.s.active !== '1' ? ` <span class="tag tag-unpaid">Left${r.s.until === key ? ' this month' : ' ' + esc(r.s.until)}</span>` : ''}</td><td>${esc(r.s.phone)}</td><td>${esc(r.s.room)}</td><td>${r.s.bed} Bed</td><td class="r">${money(r.expected)}</td><td class="r">${money(r.paid)}</td><td class="r">${money(r.status === 'unpaid' ? r.expected : r.due)}</td><td><span class="tag tag-${r.status}">${r.status === 'paid' ? 'Paid' : r.status === 'part' ? 'Part paid' : 'Not paid'}</span></td><td>${esc(r.dates.map((d) => d.slice(5)).join(', '))}</td><td class="r">${r.status === 'paid' ? '' : `<span class="link" data-act="fee-pay" data-id="${esc(r.s.id)}">Receive payment</span>`}</td></tr>`).join('') || '<tr><td colspan="11" class="text-slate-500">No students expected to pay in this month.</td></tr>'}
+  ${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.s.name)}${r.s.active !== '1' ? ` <span class="tag tag-unpaid">Left${r.s.until === key ? ' this month' : ' ' + esc(r.s.until)}</span>` : ''}</td><td>${esc(r.s.phone)}</td><td>${esc(r.s.room)}</td><td>${r.s.bed} Bed</td><td class="r">${money(r.expected)}</td><td class="r">${money(r.paid)}</td><td class="r">${money(r.status === 'unpaid' ? r.expected : r.due)}</td><td><span class="tag tag-${r.status}"${feeTip(r)}>${{ paid: 'Paid', part: 'Part paid', unpaid: 'Not paid', discount: 'Discount' }[r.status]}${r.discount || (r.notes && r.notes.length) ? ' ⓘ' : ''}</span></td><td>${esc(r.dates.map((d) => d.slice(5)).join(', '))}</td><td class="r">${r.status === 'paid' || r.status === 'discount' ? '' : `<span class="link" data-act="fee-pay" data-id="${esc(r.s.id)}">Receive payment</span>`}</td></tr>`).join('') || '<tr><td colspan="11" class="text-slate-500">No students expected to pay in this month.</td></tr>'}
   </tbody></table></div></div>
-  <div class="card p-5"><div class="font-bold text-sm mb-3">Payments received for ${monthName(v.m)} ${v.y}</div>${pays.length ? `<table class="sheet"><thead><tr><th>Date (BS)</th><th>Student</th><th class="r">Amount</th><th></th></tr></thead><tbody>${pays.map((f) => `<tr><td>${esc(f.dateBS)}</td><td>${esc(f.studentName)}</td><td class="r">${money(f.amount)}</td><td class="r">${f.ref && f.ref.startsWith('adm:') ? '<span class="text-xs text-slate-400">via admission</span>' : `<span class="link link-red" data-act="fee-undo" data-id="${esc(f.id)}">Undo</span>`}</td></tr>`).join('')}</tbody></table>` : '<div class="text-sm text-slate-500">No payments yet.</div>'}</div>`;
+  <div class="card p-5"><div class="font-bold text-sm mb-3">Payments received for ${monthName(v.m)} ${v.y}</div>${pays.length ? `<table class="sheet"><thead><tr><th>Date (BS)</th><th>Student</th><th class="r">Amount</th><th></th></tr></thead><tbody>${pays.map((f) => `<tr><td>${esc(f.dateBS)}</td><td>${esc(f.studentName)}</td><td class="r">${money(f.amount)}${f.discount ? ` <span class="text-xs text-violet-700">+ ${money(f.discount)} discount</span>` : ''}${f.note ? `<div class="text-xs text-slate-500">${esc(f.note)}</div>` : ''}</td><td class="r">${f.ref && f.ref.startsWith('adm:') ? '<span class="text-xs text-slate-400">via admission</span>' : `<span class="link link-red" data-act="fee-undo" data-id="${esc(f.id)}">Undo</span>`}</td></tr>`).join('')}</tbody></table>` : '<div class="text-sm text-slate-500">No payments yet.</div>'}</div>`;
+}
+// Hover text on the fee status: discount and reason
+function feeTip(r) {
+  const t = [];
+  if (r.paid) t.push(`Paid ${money(r.paid)}`);
+  if (r.discount) t.push(`Discount ${money(r.discount)}`);
+  if (r.notes && r.notes.length) t.push('Reason: ' + r.notes.join('; '));
+  return t.length ? ` title="${esc(t.join(' · '))}" style="cursor:help"` : '';
 }
 function payModal(stuId) {
   const v = view.fee; const key = v.y + '-' + pad(v.m); const row = feeRows(B(), key).find((r) => r.s.id === stuId); if (!row) return;
   const due = row.status === 'unpaid' ? row.expected : row.due;
-  modal({ title: `Receive fee — ${row.s.name}`, body: `<div class="text-xs text-slate-500 mb-3">${monthName(v.m)} ${v.y} · Room ${esc(row.s.room)} · ${row.s.bed} Bed · fee ${money(row.expected)}</div>${field('Amount received (Rs.)', inp('amount', due, 'type="number"'))}${field('Date received (B.S.)', '<div id="payDate" class="bs-date-group"></div>')}`,
+  modal({ title: `Receive fee — ${row.s.name}`, body: `<div class="text-xs text-slate-500 mb-3">${monthName(v.m)} ${v.y} · Room ${esc(row.s.room)} · ${row.s.bed} Bed · fee ${money(row.expected)}${row.paid || row.discount ? ` · still due ${money(due)}` : ''}</div>
+    ${field('Amount received (Rs.)', inp('amount', due, 'type="number"'))}
+    <label class="flex items-center gap-2 text-sm mb-3 cursor-pointer"><input type="checkbox" id="payDisc"> Give discount</label>
+    <div id="payDiscBox" class="hidden">${field('Discount (Rs.)', inp('discount', 0, 'type="number"'))}</div>
+    ${field('Date received (B.S.)', '<div id="payDate" class="bs-date-group"></div>')}
+    ${field('Reason / note (optional)', inp('note', '', 'placeholder="e.g. old price Rs. 14,500, festival discount"'))}`,
     onOk: async (val) => {
-      const amount = num(val.amount); if (amount <= 0) return 'Enter an amount.';
+      const amount = num(val.amount); const disc = $('payDisc').checked ? num(val.discount) : 0;
+      if (amount < 0 || disc < 0) return 'Amounts cannot be negative.';
+      if (amount <= 0 && disc <= 0) return 'Enter the amount received or a discount.';
+      if (amount + disc > due) return `Amount + discount is more than the fee due (${money(due)}).`;
+      const note = String(val.note || '').trim();
       const dt = pickers.payDate.get(); const fid = uid('FEE'); const b = B();
-      b.fees.push({ id: fid, studentId: row.s.id, studentName: row.s.name, room: row.s.room, bed: row.s.bed, forMonth: key, expected: row.expected, amount, dateBS: dt, dateAD: adOf(dt), ref: 'fee:' + fid });
-      b.income.push({ id: uid('INC'), dateBS: dt, dateAD: adOf(dt), category: 'Monthly Fee', description: `${row.s.name} — Room ${row.s.room} — ${monthName(v.m)} fee`, amount, ref: 'fee:' + fid, refundable: false });
-      await persist(); renderMonthly(); toast('Payment recorded in Income.');
+      b.fees.push({ id: fid, studentId: row.s.id, studentName: row.s.name, room: row.s.room, bed: row.s.bed, forMonth: key, expected: row.expected, amount, discount: disc, note, dateBS: dt, dateAD: adOf(dt), ref: 'fee:' + fid });
+      if (amount > 0) b.income.push({ id: uid('INC'), dateBS: dt, dateAD: adOf(dt), category: 'Monthly Fee', description: `${row.s.name} — Room ${row.s.room} — ${monthName(v.m)} fee${disc ? ` (discount ${money(disc)})` : ''}`, amount, ref: 'fee:' + fid, refundable: false });
+      await persist(); renderMonthly(); toast(disc ? `Saved: ${money(amount)} received + ${money(disc)} discount.` : 'Payment recorded in Income.');
     } });
   makePicker('payDate', nowBs().bs.str);
+  // ticking "Give discount" fills the gap between the fee due and the amount typed
+  let touched = false;
+  const fill = () => { if (!$('payDisc').checked || touched) return; const a = num(document.querySelector('[name=amount]').value); document.querySelector('[name=discount]').value = Math.max(0, due - a); };
+  $('payDisc').onchange = () => { $('payDiscBox').classList.toggle('hidden', !$('payDisc').checked); touched = false; fill(); };
+  document.querySelector('[name=amount]').addEventListener('input', fill);
+  document.querySelector('[name=discount]').addEventListener('input', () => { touched = true; });
 }
 
 // ---------- INCOME / EXPENDITURE ----------

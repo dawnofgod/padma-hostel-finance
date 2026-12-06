@@ -118,12 +118,12 @@ function ledgerReport(kind, y, m, rows, br) {
 }
 
 function feeReport(br, y, m, status) {
-  const complete = status.length > 0 && status.every((x) => x.status === 'paid');
-  const unpaid = status.filter((x) => x.status !== 'paid').length;
-  const label = { paid: 'Paid', part: 'Partly paid', unpaid: 'Not paid' };
+  const complete = status.length > 0 && status.every((x) => x.status === 'paid' || x.status === 'discount');
+  const unpaid = status.filter((x) => x.status !== 'paid' && x.status !== 'discount').length;
+  const label = { paid: 'Paid', part: 'Partly paid', unpaid: 'Not paid', discount: 'Discount' };
   const rows = status.map((x, i) => [
     i + 1, esc(x.s.name), esc(x.s.phone), esc(x.s.room), `${x.s.bed} Bed`, money(x.expected), money(x.paid), money(x.due),
-    esc(x.dates.map((d) => dates.formatBsLong(d)).join(', ') || '—'), `<span class="st-${x.status}">${label[x.status]}</span>`,
+    esc(x.dates.map((d) => dates.formatBsLong(d)).join(', ') || '—'), `<span class="st-${x.status === 'discount' ? 'paid' : x.status}">${label[x.status]}</span>${x.discount ? `<br><small>Discount Rs. ${money(x.discount)}${x.notes && x.notes.length ? ' – ' + esc(x.notes.join('; ')) : ''}</small>` : ''}`,
   ]);
   const body = `
     <div class="banner ${complete ? 'ok' : 'warn'}">${complete ? `✔ All ${status.length} students have paid the fee for ${monthTitle(y, m)}.` : `Incomplete – ${unpaid} of ${status.length} students still have a fee due for ${monthTitle(y, m)}. This file becomes final once everyone has paid.`}</div>
@@ -334,7 +334,7 @@ function buildReports(state, nowYm, opts = {}) {
 
       if (data.fees.some((f) => f.forMonth === ym)) {
         const status = logic.feeStatus(data, ym);
-        const complete = status.length > 0 && status.every((x) => x.status === 'paid');
+        const complete = status.length > 0 && status.every((x) => x.status === 'paid' || x.status === 'discount');
         files.push({ rel: `${base}/${F_FEE}/Monthly Fee Record - ${monthTitle(y, m)}${complete ? '' : ' (INCOMPLETE)'}.pdf`, html: feeReport(br, y, m, status) });
       }
 
