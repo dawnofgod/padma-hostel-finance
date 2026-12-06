@@ -328,8 +328,9 @@ function studentProfile(brId, stuId, startTab) {
   const depState = dep.length ? dep[0].state : 'none';
   const feeState = !fee || !fee.total ? 'fee-ok' : fee.months.every((x) => x.part) ? 'fee-part' : 'fee-due';
   const kv = (k, v) => `<div><div class="text-[11px] mono text-slate-500">${esc(k)}</div><div class="text-sm font-medium">${esc(v)}</div></div>`;
+  const billKv = (k, final, std) => (num(std) > num(final) ? `<div><div class="text-[11px] mono text-slate-500">${esc(k)}</div><div class="text-sm font-medium">${esc(money(final))} <span class="text-xs text-slate-400 line-through">${esc(money(std))}</span> <span class="tag tag-discount">−${esc(money(num(std) - num(final)))}</span></div></div>` : kv(k, money(final)));
   const details = rec ? ADM_FIELDS.map(([h, fs]) => { const got = fs.filter(([k]) => String(rec[k] || '').trim()); return got.length ? `<div class="font-bold text-sm mt-4 mb-2">${h}</div><div class="grid grid-cols-2 md:grid-cols-3 gap-3">${got.map(([k, l]) => kv(l, rec[k])).join('')}</div>` : ''; }).join('') +
-    `<div class="font-bold text-sm mt-4 mb-2">Joining bill</div><div class="grid grid-cols-2 md:grid-cols-4 gap-3">${kv('Admission fee', money(rec.admissionFee))}${kv('Form fee', money(rec.formFee))}${kv('Deposit', money(rec.deposit))}${kv('First month fee', money(rec.bedFee))}${num(rec.discount) ? kv('Discount given', money(rec.discount) + (rec.discountNote ? ' — ' + rec.discountNote : '')) : ''}</div>
+    `<div class="font-bold text-sm mt-4 mb-2">Joining bill</div><div class="grid grid-cols-2 md:grid-cols-4 gap-3">${billKv('Admission fee', rec.admissionFee, rec.std && rec.std.admissionFee)}${billKv('Form fee', rec.formFee, rec.std && rec.std.formFee)}${billKv('Deposit', rec.deposit, rec.std && rec.std.deposit)}${billKv('First month fee', rec.bedFee, rec.std ? rec.std.bedFee : rec.monthlyRent)}${kv('Monthly fee (every month)', money(s.fee))}${num(rec.discount) ? kv('Total discount', money(rec.discount) + (rec.discountNote ? ' — ' + rec.discountNote : '')) : ''}</div>
      <div class="mt-4"><span class="link" data-act="prof-pdf" data-br="${brId}" data-id="${esc(rec.id)}">📄 Open admission form (PDF)</span></div>`
     : `<div class="text-sm text-slate-500 mt-3">No admission form — this student was added by hand in Students.</div><div class="grid grid-cols-2 md:grid-cols-3 gap-3 mt-3">${kv('Name', s.name)}${kv('Phone', s.phone || '—')}${kv('Room', s.room)}</div>`;
   const pays = `<div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3 mb-3">
@@ -641,7 +642,7 @@ function calcBill() {
   const lower = v.billBed > 0 && rent > 0 && v.billBed < rent;
   $('billEveryRow').classList.toggle('hidden', !lower);
   if (lower) $('billEveryTxt').textContent = `Monthly fee ${money(v.billBed)} every month (not ${money(rent)}) — untick if only the first month is cheaper`;
-  return { ...v, disc };
+  return { ...v, disc, std };
 }
 function lockBill(lock) {
   ['billAdm', 'billDep', 'billForm', 'billBed'].forEach((k) => { $(k).readOnly = lock; });
@@ -775,7 +776,8 @@ async function saveAdmission() {
   if (!room || bedIdx === '' || room.beds[+bedIdx].name) { $('admRoom').classList.add('field-err'); toast('Choose a room with a free bed.', true); return; }
   const adm = pickers.admAdmissionPicker.get(); const b = B(); const id = uid('REC'); const stuId = uid('STU');
   const bill = calcBill(); const rent = num($('admMonthlyRent').value);
-  const fees = { admissionFee: bill.billAdm, formFee: bill.billForm, deposit: bill.billDep, bedFee: bill.billBed, monthlyRent: rent, discount: bill.disc, discountNote: bill.disc ? $('billDiscNote').value.trim() : '' };
+  const fees = { admissionFee: bill.billAdm, formFee: bill.billForm, deposit: bill.billDep, bedFee: bill.billBed, monthlyRent: rent, discount: bill.disc, discountNote: bill.disc ? $('billDiscNote').value.trim() : '',
+    std: { admissionFee: bill.std.billAdm, formFee: bill.std.billForm, deposit: bill.std.billDep, bedFee: bill.std.billBed } };
   const food = (document.querySelector('input[name=admFood]:checked') || {}).value || '';
   const g = (x) => $(x).value.trim();
   const rec = { id, studentId: stuId, roomId: room.id, bedIndex: +bedIdx, name, dob: pickers.admDobPicker.get(), whatsapp: g('admWhatsapp'), email: g('admEmail'), bloodGroup: $('admBloodGroup').value, district: g('admDistrict'), municipality: g('admMunicipality'), ward: g('admWard'), street: g('admStreet'), citizenship: g('admCitizenship'), institute: g('admInstitute'), shift: g('admShift'), level: g('admLevel'), foodPreference: food, health: g('admHealth'), fatherName: g('admFather'), motherName: g('admMother'), guardianName: g('admGuardian'), spouseName: g('admSpouse'), spousePhone: g('admSpousePhone'), spouseOccupation: g('admSpouseOccupation'), applicationDate: pickers.admAppDatePicker.get(), relation: g('admRelation'), emergencyPhone: g('admEmergencyPhone'), occupation: g('admOccupation'), guardianAddress: g('admGuardianAddress'), nameNepali: g('admNameNp'), formNo: g('admFormNo'), fatherPhone: g('admFatherPhone'), fatherOccupation: g('admFatherOccupation'), motherPhone: g('admMotherPhone'), motherOccupation: g('admMotherOccupation'), stayDuration: g('admStay'), scanned: !!scanState, bookingDate: pickers.admBookingPicker.get(), admissionDate: adm, admissionDateBS: adm, roomLabel: room.label, roomNo: 'Bed ' + (+bedIdx + 1), approvedBy: g('admApprovedBy'), photo: photoData, paid: $('admPaid').checked, createdAt: new Date().toISOString(), ...fees };
@@ -786,11 +788,12 @@ async function saveAdmission() {
   room.beds[+bedIdx] = { studentId: stuId, name, phone: rec.whatsapp };
   if ($('admPaid').checked) {
     const ref = 'adm:' + id; const ad = adOf(adm);
-    const inc = (category, amount, refundable) => { if (amount > 0) b.income.push({ id: uid('INC'), dateBS: adm, dateAD: ad, category, description: `${name} — ${room.label} (admission)`, amount, ref, refundable: !!refundable }); };
-    inc('Admission Fee', fees.admissionFee); inc('Form Fee', fees.formFee); inc(DEP, fees.deposit, true);
+    // only money actually taken goes to Income; a reduced amount says so
+    const inc = (category, amount, stdAmt, refundable) => { if (amount > 0) b.income.push({ id: uid('INC'), dateBS: adm, dateAD: ad, category, description: `${name} — ${room.label} (admission)${stdAmt > amount ? ` · discount ${money(stdAmt - amount)} (standard ${money(stdAmt)})` : ''}`, amount, ref, refundable: !!refundable }); };
+    inc('Admission Fee', fees.admissionFee, fees.std.admissionFee); inc('Form Fee', fees.formFee, fees.std.formFee); inc(DEP, fees.deposit, fees.std.deposit, true);
     if (fees.bedFee > 0) {
       const fid = uid('FEE');
-      b.fees.push({ id: fid, studentId: stuId, studentName: name, room: room.number, bed: P.logic.bedTypeOf(room.beds.length), forMonth: ym(adm), expected: Math.max(rent, fees.bedFee), amount: fees.bedFee, discount: Math.max(0, rent - fees.bedFee), note: fees.bedFee < rent ? (fees.discountNote || 'Discount at admission') : '', dateBS: adm, dateAD: ad, ref });
+      b.fees.push({ id: fid, studentId: stuId, studentName: name, room: room.number, bed: P.logic.bedTypeOf(room.beds.length), forMonth: ym(adm), expected: fees.bedFee, amount: fees.bedFee, discount: Math.max(0, rent - fees.bedFee), note: fees.bedFee < rent ? (fees.discountNote || 'Discount at admission') : '', dateBS: adm, dateAD: ad, ref });
       b.income.push({ id: uid('INC'), dateBS: adm, dateAD: ad, category: 'Monthly Fee', description: `${name} — ${room.label} — ${monthName(+adm.slice(5, 7))} fee (first month)${fees.bedFee < rent ? ' · discount ' + money(rent - fees.bedFee) : ''}`, amount: fees.bedFee, ref, refundable: false });
     }
   }

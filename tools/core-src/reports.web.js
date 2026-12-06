@@ -193,7 +193,9 @@ function admissionHtml(rec, br) {
   const f = (label, val, grow = 1, lw) => `<div class="f" style="flex:${grow}"><label${lw ? ` style="min-width:${lw}"` : ''}>${label}</label><div class="bx">${v(val)}</div></div>`;
   const row = (...cells) => `<div class="row">${cells.join('')}</div>`;
   const total = (Number(rec.admissionFee) || 0) + (Number(rec.deposit) || 0) + (Number(rec.formFee) || 0) + (Number(rec.bedFee) || 0);
-  const monthly = Number(rec.monthlyRent) || Number(rec.bedFee) || 0;
+  const monthly = rec.everyMonth ? (Number(rec.bedFee) || 0) : (Number(rec.monthlyRent) || Number(rec.bedFee) || 0);
+  const std = rec.std || {};
+  const line = (label, k) => { const f = Number(rec[k]) || 0; const s = Number(std[k]) || 0; return `<tr><td>${label}${s > f ? ` <small>(standard Rs. ${rs(s)} − discount Rs. ${rs(s - f)})</small>` : ''}</td><td class="r">${rs(f)}</td></tr>`; };
   const appDate = rec.applicationDate || rec.bookingDate || rec.admissionDate || '';
   return `<!doctype html><html><head><meta charset="utf-8"><title>Admission – ${esc(rec.name)}</title><style>
 @page { size: A4 portrait; margin: 0; }
@@ -286,10 +288,10 @@ body { margin: 0; font: 9.5pt/1.25 "Segoe UI", Calibri, Arial, "Nirmala UI", "Ma
   <b>Room / Bed</b><span>${v([rec.roomLabel, rec.roomNo].filter(Boolean).join(' · '))}</span><b>Admission Date</b><span>${v(rec.admissionDate)}</span>
   <b>Contact No.</b><span>${v(rec.whatsapp) || '-'}</span><b>Monthly Fee</b><span>Rs. ${rs(monthly)}</span></div>
  <table><thead><tr><th>Joining Bill Item</th><th class="r">Amount (Rs.)</th></tr></thead><tbody>
- <tr><td>Admission Fee</td><td class="r">${rs(rec.admissionFee)}</td></tr>
- <tr><td>Security Deposit (refundable)</td><td class="r">${rs(rec.deposit)}</td></tr>
- <tr><td>Form Fee</td><td class="r">${rs(rec.formFee)}</td></tr>
- <tr><td>Bed / Room Fee (first month)</td><td class="r">${rs(rec.bedFee)}</td></tr>${Number(rec.discount) ? `<tr><td>Discount given${rec.discountNote ? ' (' + esc(rec.discountNote) + ')' : ''} — already taken off the amounts above</td><td class="r">${rs(rec.discount)}</td></tr>` : ''}</tbody>
+ ${line('Admission Fee', 'admissionFee')}
+ ${line('Security Deposit (refundable)', 'deposit')}
+ ${line('Form Fee', 'formFee')}
+ ${line('Bed / Room Fee (first month)', 'bedFee')}${Number(rec.discount) ? `<tr><td>Total discount given${rec.discountNote ? ' (' + esc(rec.discountNote) + ')' : ''} — already taken off the amounts above</td><td class="r">${rs(rec.discount)}</td></tr>` : ''}</tbody>
  <tfoot><tr><td>TOTAL</td><td class="r">${rs(total)}</td></tr></tfoot></table>
  <div class="signs"><div>Student / Guardian Signature</div><div>Authorized Signature (${esc(br.name || 'Padma Hostel')})</div></div>
  <div class="gen">Generated: {{GENERATED}}</div>
