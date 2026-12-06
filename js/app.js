@@ -1081,18 +1081,23 @@ document.addEventListener('change', (e) => {
   if (k === 'dash') renderDashboard(); else if (k === 'fee') renderMonthly(); else if (k === 'led') renderLedger(tab);
 });
 
-// One-time: Padma Hostel's room price list (paper of Mangsir 2083). Sets each room's own price only where the room
-// has none yet; students already staying keep their fee. Runs once on the hostel's own computer, real app only.
+// One-time: Padma Hostel's room price list (paper of Mangsir 2083). Every room gets its own price and the students
+// staying in it are billed that price from now on. Fees already received are not touched (each payment keeps its
+// own amount). Runs once on the hostel's own computer, real app only.
 const PRICE_LIST_2083 = { '11': 13500, '12': 15000, '14': 15000, '16': 17000, '17': 16500, '18': 13500, '19': 13500, '20': 14500, '21': 15000, '22': 14500, '23': 13500, '24': 13500, '25': 13500, '26': 15000, '27': 17000, '28A': 12500, '28B': 13000, '29A': 15000, '29B': 15000, '30': 13500, '31': 17000, '32': 13500 };
 async function applyPriceListOnce() {
   try {
-    const key = 'padma-pricelist-2083:' + (ACC.username || '');
+    const key = 'padma-pricelist-2083-v2:' + (ACC.username || '');
     if (ACC.username !== 'admin-padma' || ACC.env === 'test' || localStorage.getItem(key)) return;
     const b = S.branches['PHB-01']; if (!b || !b.students.length) return; // only where the hostel's data is
-    let n = 0;
-    for (const r of b.rooms) if (PRICE_LIST_2083[r.number] != null && !num(r.price)) { r.price = PRICE_LIST_2083[r.number]; n++; }
+    let rooms = 0, studs = 0;
+    for (const r of b.rooms) {
+      const p = PRICE_LIST_2083[r.number]; if (p == null) continue;
+      if (num(r.price) !== p) { r.price = p; rooms++; }
+      for (const s of b.students) if (s.active === '1' && s.roomId === r.id && num(s.fee) !== p) { s.fee = p; studs++; }
+    }
     localStorage.setItem(key, new Date().toISOString());
-    if (n) { await persist(); renderTab(); toast(`Room prices updated for ${n} rooms (new students get these prices; current students keep their fee).`); }
+    if (rooms || studs) { await persist(); renderTab(); toast(`New room prices: ${rooms} rooms, ${studs} students' monthly fee updated. Payments already entered are unchanged.`); }
   } catch (e) { console.warn('price list not applied', e); }
 }
 function initApp() {
