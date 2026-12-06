@@ -14,7 +14,7 @@ const isRef = (r) => !!r.refundable || r.category === DEP;
 const ym = (d) => String(d || '').slice(0, 7);
 
 let token = null, S = null, branch = 'PHB-01', tab = 'dashboard', STATUS = {}, INFO = {};
-const view = { dash: { y: 0, m: 0 }, fee: { y: 0, m: 0 }, inc: { y: 0, m: 0 }, exp: { y: 0, m: 0 }, stuQ: '', stuShow: 'staying', bal: { scope: 'one', q: '', show: 'all' }, incStu: '' };
+const view = { dash: { y: 0, m: 0 }, fee: { y: 0, m: 0 }, inc: { y: 0, m: 0 }, exp: { y: 0, m: 0 }, stuQ: '', stuShow: 'staying', bal: { scope: 'one', q: '', show: 'all' }, incStu: '', feeStu: '' };
 let photoData = '', lastAdm = null;
 const pickers = {};
 
@@ -907,14 +907,32 @@ async function reactivateStudent(stu) {
 }
 
 // ---------- MONTHLY FEE ----------
+// One student's fee, month by month, from the month he joined until now (or until he left)
+function renderFeeStudent(b, s) {
+  const now = ym(nowBs().bs.str); const end = s.until && s.until < now ? s.until : now;
+  const months = []; let [y, m] = String(s.since || now).split('-').map(Number); let g = 0;
+  while (`${y}-${pad(m)}` <= end && g++ < 240) { months.push(`${y}-${pad(m)}`); m += 1; if (m > 12) { m = 1; y += 1; } }
+  const rows = months.map((k) => ({ k, r: feeRows(b, k).find((x) => x.s.id === s.id) })).filter((x) => x.r).reverse();
+  const paid = rows.reduce((a, x) => a + x.r.paid, 0), due = rows.reduce((a, x) => a + (x.r.status === 'unpaid' ? x.r.expected : x.r.due), 0), disc = rows.reduce((a, x) => a + x.r.discount, 0);
+  const sel = feeStuSelect(b);
+  $('tab-monthly').innerHTML = `<div class="flex items-center justify-between mb-4 flex-wrap gap-2"><div><div class="text-lg font-bold">Monthly Fee — ${esc(s.name)}</div><div class="text-xs text-slate-500 mono">Room ${esc(s.room)} · fee ${money(s.fee)}/month · ${s.active === '1' ? 'staying since ' + esc(s.since) : 'left ' + esc(s.until)}</div></div><div class="flex gap-2 flex-wrap">${sel}</div></div>
+  <div class="card p-3 mb-4 text-sm flex flex-wrap gap-3 items-center"><b>Every month of ${esc(s.name)}</b> — paid ${money(paid)}${disc ? ` · discount ${money(disc)}` : ''} · <span class="${due ? 'text-rose-600 font-semibold' : 'text-emerald-700'}">still due ${money(due)}</span>. ${stuLink(branch, s.id, 'Open full profile →', 'pay')} <span class="link" data-act="feestu-clear">Show all students</span></div>
+  <div class="card p-2"><div class="scroll"><table class="sheet"><thead><tr><th>Month</th><th>Room</th><th class="r">Fee</th><th class="r">Paid</th><th class="r">Due</th><th>Status</th><th>Paid on</th><th></th></tr></thead><tbody>
+  ${rows.map(({ k, r }) => `<tr${r.days ? ' style="background:#f0f9ff"' : ''}><td><b>${monthName(+k.slice(5))} ${k.slice(0, 4)}</b></td><td>${esc(r.s.room)}</td><td class="r">${money(feeShown(r))}${feeShown(r) !== r.expected ? `<div class="text-[11px] ${r.days ? 'text-sky-700' : 'text-amber-700'}">to pay ${money(r.expected)}</div>` : ''}</td><td class="r">${money(r.paid)}</td><td class="r">${money(r.status === 'unpaid' ? r.expected : r.due)}</td><td><span class="tag tag-${r.status}"${feeTip(r)}>${{ paid: 'Paid', part: 'Part paid', unpaid: 'Not paid', discount: 'Discount' }[r.status]}</span>${r.days ? ` <span class="tag tag-days">${r.days} days</span>` : ''}${feeWhy(r) ? `<div class="text-[11px] text-slate-500 mt-0.5" style="max-width:220px">${esc(feeWhy(r))}</div>` : ''}</td><td>${esc(r.dates.join(', '))}</td><td class="r">${r.status === 'paid' || r.status === 'discount' ? '' : `<span class="link" data-act="feestu-pay" data-id="${esc(k)}">Receive payment</span>`}</td></tr>`).join('') || '<tr><td colspan="8" class="text-slate-500">No months yet.</td></tr>'}
+  </tbody></table></div></div>`;
+}
+function feeStuSelect(b) {
+  return `<select class="field-input" style="width:auto;max-width:240px" data-chg="feestu"><option value="">All students</option>${[...b.students].sort((a, c) => a.name.localeCompare(c.name)).map((x) => `<option value="${esc(x.id)}" ${x.id === view.feeStu ? 'selected' : ''}>${esc(x.name)} · ${esc(x.room)}${x.active === '1' ? '' : ' (left)'}</option>`).join('')}</select>`;
+}
 function renderMonthly() {
   const b = B(); const v = view.fee; const t = nowBs().bs; if (!v.y) { v.y = t.year; v.m = t.month; }
+  if (view.feeStu) { const fs = b.students.find((x) => x.id === view.feeStu); if (fs) return renderFeeStudent(b, fs); view.feeStu = ''; }
   const key = v.y + '-' + pad(v.m); const rows = feeRows(b, key);
   const exp = rows.reduce((a, r) => a + r.expected, 0), got = rows.reduce((a, r) => a + r.paid, 0);
   const allPaid = rows.length && rows.every((r) => r.status === 'paid' || r.status === 'discount');
   const pays = b.fees.filter((f) => f.forMonth === key && (num(f.amount) > 0 || num(f.discount) > 0)).sort((a, c) => (a.dateBS < c.dateBS ? -1 : 1));
-  $('tab-monthly').innerHTML = `<div class="flex items-center justify-between mb-4 flex-wrap gap-2"><div><div class="text-lg font-bold">Monthly Fee — ${esc(BR[branch].name)}</div><div class="text-xs text-slate-500 mono">${allPaid ? 'Everyone has paid — the PDF is marked final.' : 'The PDF stays marked (INCOMPLETE) until everyone has paid.'}</div></div><div class="flex gap-2">${monthPicker('fee', false, 'fee')}</div></div>
-  <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">${[['EXPECTED', exp, ''], ['COLLECTED', got, 'text-emerald-600'], ['DUE', Math.max(0, exp - got), 'text-rose-600'], ['STUDENTS', rows.length, '']].map(([l, n, c]) => `<div class="card p-4"><div class="text-[11px] mono text-slate-500">${l}</div><div class="stat-num text-xl font-bold ${c}">${l === 'STUDENTS' ? n : money(n)}</div></div>`).join('')}</div>
+  $('tab-monthly').innerHTML = `<div class="flex items-center justify-between mb-4 flex-wrap gap-2"><div><div class="text-lg font-bold">Monthly Fee — ${esc(BR[branch].name)}</div><div class="text-xs text-slate-500 mono">${allPaid ? 'Everyone has paid — the PDF is marked final.' : 'The PDF stays marked (INCOMPLETE) until everyone has paid.'}</div></div><div class="flex gap-2 flex-wrap">${feeStuSelect(b)}${monthPicker('fee', false, 'fee')}</div></div>
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">${[['EXPECTED', exp, ''], ['COLLECTED', got, 'text-emerald-600'], ['DUE', rows.reduce((a, r) => a + (r.status === 'unpaid' ? r.expected : r.due), 0), 'text-rose-600'], ['STUDENTS', rows.length, '']].map(([l, n, c]) => `<div class="card p-4"><div class="text-[11px] mono text-slate-500">${l}</div><div class="stat-num text-xl font-bold ${c}">${l === 'STUDENTS' ? n : money(n)}</div></div>`).join('')}</div>
   <div class="card p-2 mb-5"><div class="scroll"><table class="sheet"><thead><tr><th>#</th><th>Student</th><th>Phone</th><th>Room</th><th>Bed</th><th class="r">Fee</th><th class="r">Paid</th><th class="r">Due</th><th>Status</th><th>Paid on</th><th></th></tr></thead><tbody>
   ${rows.map((r, i) => `<tr${r.days ? ' style="background:#f0f9ff"' : ''}><td>${i + 1}</td><td>${esc(r.s.name)}${r.s.discNote ? ` <span class="tag tag-discount" title="${esc('Discount: ' + r.s.discNote)}" style="cursor:help">Discount</span>` : ''}${r.s.active !== '1' ? ` <span class="tag tag-unpaid">Left${r.s.until === key ? ' this month' : ' ' + esc(r.s.until)}</span>` : ''}</td><td>${esc(r.s.phone)}</td><td>${esc(r.s.room)}</td><td>${r.s.bed} Bed</td><td class="r">${money(feeShown(r))}${feeShown(r) !== r.expected ? `<div class="text-[11px] ${r.days ? 'text-sky-700' : 'text-amber-700'}">to pay ${money(r.expected)}</div>` : ''}</td><td class="r">${money(r.paid)}</td><td class="r">${money(r.status === 'unpaid' ? r.expected : r.due)}</td><td><span class="tag tag-${r.status}"${feeTip(r)}>${{ paid: 'Paid', part: 'Part paid', unpaid: 'Not paid', discount: 'Discount' }[r.status]}</span>${r.days ? ` <span class="tag tag-days">${r.days} days</span>` : ''}${feeWhy(r) ? `<div class="text-[11px] text-slate-500 mt-0.5" style="max-width:220px">${esc(feeWhy(r))}</div>` : ''}</td><td>${esc(r.dates.map((d) => d.slice(5)).join(', '))}</td><td class="r">${r.status === 'paid' || r.status === 'discount' ? '' : `<span class="link" data-act="fee-pay" data-id="${esc(r.s.id)}">Receive payment</span>`}</td></tr>`).join('') || '<tr><td colspan="11" class="text-slate-500">No students expected to pay in this month.</td></tr>'}
   </tbody></table></div></div>
@@ -1111,6 +1129,8 @@ document.addEventListener('click', async (e) => {
     else if (a === 'prof-pdf') { $('modalRoot').innerHTML = ''; await P.openAdmission(token, el.dataset.br, id); }
     else if (a === 'incstu-pick') { view.incStu = id; renderLedger('income'); }
     else if (a === 'incstu-clear') { view.incStu = ''; renderLedger('income'); }
+    else if (a === 'feestu-clear') { view.feeStu = ''; renderMonthly(); }
+    else if (a === 'feestu-pay') { const [yy, mm] = id.split('-').map(Number); view.fee.y = yy; view.fee.m = mm; payModal(view.feeStu); }
     else if (a === 'bal-print') balancePrint();
     else if (a === 'bal-dep-take') depositModal(el.dataset.br, id);
     else if (a === 'bal-dep-ret') {
@@ -1149,6 +1169,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target.closest('[data-chg]'); if (!el) return; const k = el.dataset.chg;
   if (k === 'incstu') { view.incStu = el.value; renderLedger('income'); return; }
+  if (k === 'feestu') { view.feeStu = el.value; renderMonthly(); return; }
   if (k === 'balq') { view.bal.q = el.value; renderBalance(); return; }
   if (k === 'bal') { view.bal[el.dataset.f] = el.value; renderBalance(); return; }
   if (k === 'stushow') { view.stuShow = el.value; renderStudents(); return; }
