@@ -35,6 +35,11 @@ body{font-family:'IBM Plex Sans',system-ui,sans-serif;background:#f6f7f9;color:v
 @keyframes pulse{70%{box-shadow:0 0 0 7px rgba(16,185,129,0)}100%{box-shadow:0 0 0 0 rgba(16,185,129,0)}}
 .bs-date-group{display:grid;grid-template-columns:1.1fr 1.4fr 1fr;gap:6px}
 .bs-date-group select{min-width:0;width:100%;border:1px solid #cbd5e1;border-radius:6px;padding:8px 6px;font-size:14px;background:#fff}
+.combo{position:relative;display:flex;min-width:0;border:1px solid #cbd5e1;border-radius:6px;background:#fff}.combo:focus-within{border-color:#b45309;box-shadow:0 0 0 2px #fde68a}
+.combo input{flex:1;min-width:0;border:0;outline:0;padding:8px 6px;font-size:14px;background:transparent;border-radius:6px}
+.combo button{border:0;background:transparent;padding:0 8px;cursor:pointer;color:#475569;font-size:13px}.combo button:hover{color:#0f172a}
+.combo-list{position:absolute;left:0;right:0;top:100%;margin-top:2px;max-height:220px;overflow:auto;background:#fff;border:1px solid #cbd5e1;border-radius:6px;box-shadow:0 8px 24px rgba(15,23,42,.15);z-index:80}
+.combo-list div{padding:6px 10px;font-size:14px;cursor:pointer}.combo-list div:hover{background:#fef3c7}.combo-list div.on{background:#fde68a;font-weight:600}.combo-list{z-index:1000}
 .bed-card{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;background:#fff;min-height:54px}
 .bed-free{border-style:dashed;color:#94a3b8;cursor:pointer;background:#f8fafc}
 .bed-free:hover{border-color:var(--theme-main);color:var(--theme-main)}

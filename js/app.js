@@ -64,17 +64,55 @@ async function persist() {
 }
 
 // ---------- BS date picker ----------
+// A box you can type in, with a ▾ arrow that opens the full list. Used for month and day in every date.
+const MONTH_ALIASES = [['baisakh', 'baishakh', 'baisak', 'besakh'], ['jestha', 'jeth', 'jeshtha'], ['asar', 'ashadh', 'asadh', 'ashar'], ['shrawan', 'saun', 'srawan', 'sawan'], ['bhadra', 'bhadau', 'bhadra'], ['aswin', 'asoj', 'ashwin'], ['kartik', 'katik', 'kartika'], ['mangsir', 'mansir', 'marga'], ['poush', 'pus', 'paush', 'push'], ['magh', 'mag'], ['falgun', 'fagun', 'phalgun'], ['chaitra', 'chait', 'chaitr']];
+function parseMonth(t) {
+  t = String(t || '').trim().toLowerCase(); if (!t) return null;
+  if (/^\d+$/.test(t)) { const n = +t; return n >= 1 && n <= 12 ? n : null; }
+  for (let i = 0; i < 12; i++) if (MONTH_ALIASES[i].some((a) => a.startsWith(t) || t.startsWith(a)) || D.MONTHS[i].toLowerCase().startsWith(t)) return i + 1;
+  return null;
+}
+function combo(wrap, kind) {
+  wrap.className = 'combo'; wrap.dataset.p = kind;
+  wrap.innerHTML = `<input type="text" autocomplete="off" inputmode="${kind === 'd' ? 'numeric' : 'text'}"><button type="button" tabindex="-1" aria-label="Open list">▾</button><div class="combo-list hidden"></div>`;
+  const input = wrap.querySelector('input'); const btn = wrap.querySelector('button'); const list = wrap.querySelector('.combo-list');
+  let opts = []; let val = null;
+  const show = (v) => { const o = opts.find((x) => x.v === v); input.value = o ? o.label : ''; };
+  const api = {
+    setOptions(o) { opts = o; list.innerHTML = o.map((x) => `<div data-v="${x.v}">${x.label}</div>`).join(''); },
+    get value() { return val; },
+    set value(v) { val = +v; show(val); },
+  };
+  const commit = (v) => { if (v != null && opts.some((x) => x.v === v)) { val = v; } show(val); wrap.dispatchEvent(new Event('change', { bubbles: true })); };
+  const close = () => list.classList.add('hidden');
+  // the list floats above everything (fixed), so a dialog's edge never cuts it off
+  const place = () => { const r = wrap.getBoundingClientRect(); const h = Math.min(220, opts.length * 32 + 4); const below = window.innerHeight - r.bottom > h + 8;
+    Object.assign(list.style, { position: 'fixed', left: r.left + 'px', width: r.width + 'px', top: (below ? r.bottom + 2 : Math.max(4, r.top - h - 2)) + 'px', right: 'auto' }); };
+  window.addEventListener('scroll', (e) => { if (e.target !== list) close(); }, true); window.addEventListener('resize', close);
+  btn.addEventListener('mousedown', (e) => { e.preventDefault(); if (list.classList.contains('hidden')) { place(); list.classList.remove('hidden'); list.querySelectorAll('.on').forEach((x) => x.classList.remove('on')); const on = list.querySelector(`[data-v="${val}"]`); if (on) on.classList.add('on'); const cur = list.querySelector(`[data-v="${val}"]`); if (cur) list.scrollTop = cur.offsetTop - 64; input.focus(); } else close(); });
+  list.addEventListener('mousedown', (e) => { const d = e.target.closest('[data-v]'); if (!d) return; e.preventDefault(); close(); commit(+d.dataset.v); });
+  input.addEventListener('focus', () => input.select());
+  input.addEventListener('blur', () => { close(); const t = input.value; const v = kind === 'm' ? parseMonth(t) : (/^\d+$/.test(t.trim()) ? +t.trim() : null); commit(v); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const i = opts.findIndex((x) => x.v === val); const n = opts[Math.max(0, Math.min(opts.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]; if (n) commit(n.v); input.select(); }
+    else if (e.key === 'Escape') close();
+  });
+  return api;
+}
 function makePicker(id, value, y1, y2) {
   const el = $(id); if (!el) return;
   const t = nowBs().bs;
   const v = D.parse(value) || { year: t.year, month: t.month, day: t.day };
   y1 = y1 || D.MIN_YEAR; y2 = y2 || Math.min(D.MAX_YEAR, t.year + 5);
   let ys = ''; for (let y = y2; y >= y1; y--) ys += `<option value="${y}">${y}</option>`;
-  el.innerHTML = `<select data-p="y">${ys}</select><select data-p="m">${D.MONTHS.map((n, i) => `<option value="${i + 1}">${n}</option>`).join('')}</select><select data-p="d"></select>`;
-  const [sy, sm, sd] = el.querySelectorAll('select');
+  el.innerHTML = `<select data-p="y">${ys}</select><div></div><div></div>`;
+  const sy = el.querySelector('select'); const [wm, wd] = el.querySelectorAll('div');
+  const sm = combo(wm, 'm'); const sd = combo(wd, 'd');
+  sm.setOptions(D.MONTHS.map((n, i) => ({ v: i + 1, label: n })));
   const fillDays = () => {
     const n = D.daysInMonth(+sy.value, +sm.value); const cur = +sd.value || v.day;
-    sd.innerHTML = Array.from({ length: n }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
+    sd.setOptions(Array.from({ length: n }, (_, i) => ({ v: i + 1, label: String(i + 1) })));
     sd.value = Math.min(cur, n);
   };
   sy.value = v.year; sm.value = v.month; fillDays();
@@ -83,7 +121,7 @@ function makePicker(id, value, y1, y2) {
     set: (s) => { const p = D.parse(s); if (!p) return; sy.value = p.year; sm.value = p.month; fillDays(); sd.value = p.day; },
     onChange: null,
   };
-  const ch = (ev) => { if (ev.target !== sd) fillDays(); if (api.onChange) api.onChange(api.get()); };
+  const ch = (ev) => { if (!wd.contains(ev.target)) fillDays(); if (api.onChange) api.onChange(api.get()); };
   el.addEventListener('change', ch);
   pickers[id] = api; return api;
 }
