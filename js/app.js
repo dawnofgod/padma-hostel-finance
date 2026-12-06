@@ -934,15 +934,48 @@ function renderFeeStudent(b, s) {
   while (`${y}-${pad(m)}` <= end && g++ < 240) { months.push(`${y}-${pad(m)}`); m += 1; if (m > 12) { m = 1; y += 1; } }
   const rows = months.map((k) => ({ k, r: feeRows(b, k).find((x) => x.s.id === s.id) })).filter((x) => x.r).reverse();
   const paid = rows.reduce((a, x) => a + x.r.paid, 0), due = rows.reduce((a, x) => a + (x.r.status === 'unpaid' ? x.r.expected : x.r.due), 0), disc = rows.reduce((a, x) => a + x.r.discount, 0);
-  const sel = feeStuSelect(b);
+  const sel = feeStuSelect();
   $('tab-monthly').innerHTML = `<div class="flex items-center justify-between mb-4 flex-wrap gap-2"><div><div class="text-lg font-bold">Monthly Fee — ${esc(s.name)}</div><div class="text-xs text-slate-500 mono">Room ${esc(s.room)} · fee ${money(s.fee)}/month · ${s.active === '1' ? 'staying since ' + esc(s.since) : 'left ' + esc(s.until)}</div></div><div class="flex gap-2 flex-wrap">${sel}</div></div>
   <div class="card p-3 mb-4 text-sm flex flex-wrap gap-3 items-center"><b>Every month of ${esc(s.name)}</b> — paid ${money(paid)}${disc ? ` · discount ${money(disc)}` : ''} · <span class="${due ? 'text-rose-600 font-semibold' : 'text-emerald-700'}">still due ${money(due)}</span>. ${stuLink(branch, s.id, 'Open full profile →', 'pay')} <span class="link" data-act="feestu-clear">Show all students</span></div>
   <div class="card p-2"><div class="scroll"><table class="sheet"><thead><tr><th>Month</th><th>Room</th><th class="r">Fee</th><th class="r">Paid</th><th class="r">Due</th><th>Status</th><th>Paid on</th><th></th></tr></thead><tbody>
   ${rows.map(({ k, r }) => `<tr${r.days ? ' style="background:#f0f9ff"' : ''}><td><b>${monthName(+k.slice(5))} ${k.slice(0, 4)}</b></td><td>${esc(r.s.room)}</td><td class="r">${money(feeShown(r))}${feeShown(r) !== r.expected ? `<div class="text-[11px] ${r.days ? 'text-sky-700' : 'text-amber-700'}">to pay ${money(r.expected)}</div>` : ''}</td><td class="r">${money(r.paid)}</td><td class="r">${money(r.status === 'unpaid' ? r.expected : r.due)}</td><td><span class="tag tag-${r.status}"${feeTip(r)}>${{ paid: 'Paid', part: 'Part paid', unpaid: 'Not paid', discount: 'Discount' }[r.status]}</span>${r.days ? ` <span class="tag tag-days">${r.days} days</span>` : ''}${feeWhy(r) ? `<div class="text-[11px] text-slate-500 mt-0.5" style="max-width:220px">${esc(feeWhy(r))}</div>` : ''}</td><td>${esc(r.dates.join(', '))}</td><td class="r">${r.status === 'paid' || r.status === 'discount' ? '' : `<span class="link" data-act="feestu-pay" data-id="${esc(k)}">Receive payment</span>`}</td></tr>`).join('') || '<tr><td colspan="8" class="text-slate-500">No months yet.</td></tr>'}
   </tbody></table></div></div>`;
 }
-function feeStuSelect(b) {
-  return `<select class="field-input" style="width:auto;max-width:240px" data-chg="feestu"><option value="">All students</option>${[...b.students].sort((a, c) => a.name.localeCompare(c.name)).map((x) => `<option value="${esc(x.id)}" ${x.id === view.feeStu ? 'selected' : ''}>${esc(x.name)} · ${esc(x.room)}${x.active === '1' ? '' : ' (left)'}</option>`).join('')}</select>`;
+new MutationObserver(() => { if (document.querySelector('.stu-pick:not([data-ready])')) mountStuPicks(); }).observe(document.body, { childList: true, subtree: true });
+function feeStuSelect() { return stuPickHtml('feestu', view.feeStu); }
+// Student chooser: click in the box and type to search by name, phone or room; click ▾ for the whole list.
+function stuPickHtml(kind, cur) { return `<div class="combo stu-pick" data-kind="${kind}" data-cur="${esc(cur || '')}" style="width:260px"></div>`; }
+function mountStuPicks() {
+  document.querySelectorAll('.stu-pick:not([data-ready])').forEach((wrap) => {
+    wrap.dataset.ready = '1';
+    const kind = wrap.dataset.kind; const cur = wrap.dataset.cur; const b = B();
+    const opts = [{ v: '', label: 'All students', find: 'all students' }].concat([...b.students].sort((a, c) => a.name.localeCompare(c.name)).map((x) => ({ v: x.id, label: `${x.name} · ${x.room || '—'}${x.active === '1' ? '' : ' (left)'}`, find: `${x.name} ${x.room} ${x.phone}`.toLowerCase() })));
+    wrap.innerHTML = `<input type="text" autocomplete="off" placeholder="Search student…"><button type="button" tabindex="-1" aria-label="Open list">▾</button><div class="combo-list hidden"></div>`;
+    const input = wrap.querySelector('input'); const btn = wrap.querySelector('button'); const list = wrap.querySelector('.combo-list');
+    const label = () => (opts.find((o) => o.v === cur) || opts[0]).label;
+    input.value = cur ? label() : '';
+    const show = (q) => {
+      q = String(q || '').trim().toLowerCase();
+      const hits = q ? opts.filter((o) => o.v && o.find.includes(q)) : opts;
+      list.innerHTML = hits.length ? hits.slice(0, 200).map((o, i) => `<div data-v="${esc(o.v)}" class="${i === 0 && q ? 'on' : o.v === cur ? 'on' : ''}">${esc(o.label)}</div>`).join('') : '<div class="text-slate-400" style="cursor:default">No student found</div>';
+      const r = wrap.getBoundingClientRect(); const h = Math.min(260, Math.max(1, hits.length) * 32 + 4); const below = window.innerHeight - r.bottom > h + 8;
+      Object.assign(list.style, { position: 'fixed', left: r.left + 'px', width: Math.max(r.width, 260) + 'px', top: (below ? r.bottom + 2 : Math.max(4, r.top - h - 2)) + 'px', right: 'auto', maxHeight: '260px' });
+      list.classList.remove('hidden');
+    };
+    const close = () => list.classList.add('hidden');
+    const pick = (v) => { close(); input.blur(); if (kind === 'feestu') { view.feeStu = v; renderMonthly(); } else { view.incStu = v; renderLedger('income'); } };
+    btn.addEventListener('mousedown', (e) => { e.preventDefault(); if (list.classList.contains('hidden')) { show(''); input.focus(); } else close(); });
+    input.addEventListener('focus', () => input.select());
+    input.addEventListener('input', () => show(input.value));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); const first = list.querySelector('.on[data-v]') || list.querySelector('[data-v]'); if (first) pick(first.dataset.v); }
+      else if (e.key === 'Escape') { close(); input.value = cur ? label() : ''; input.blur(); }
+      else if (e.key === 'ArrowDown' && list.classList.contains('hidden')) { e.preventDefault(); show(''); }
+    });
+    input.addEventListener('blur', () => setTimeout(() => { close(); input.value = cur ? label() : ''; }, 150));
+    list.addEventListener('mousedown', (e) => { const d = e.target.closest('[data-v]'); if (!d) return; e.preventDefault(); pick(d.dataset.v); });
+    window.addEventListener('scroll', (e) => { if (e.target !== list) close(); }, true);
+  });
 }
 function renderMonthly() {
   const b = B(); const v = view.fee; const t = nowBs().bs; if (!v.y) { v.y = t.year; v.m = t.month; }
@@ -951,7 +984,7 @@ function renderMonthly() {
   const exp = rows.reduce((a, r) => a + r.expected, 0), got = rows.reduce((a, r) => a + r.paid, 0);
   const allPaid = rows.length && rows.every((r) => r.status === 'paid' || r.status === 'discount');
   const pays = b.fees.filter((f) => f.forMonth === key && (num(f.amount) > 0 || num(f.discount) > 0)).sort((a, c) => (a.dateBS < c.dateBS ? -1 : 1));
-  $('tab-monthly').innerHTML = `<div class="flex items-center justify-between mb-4 flex-wrap gap-2"><div><div class="text-lg font-bold">Monthly Fee — ${esc(BR[branch].name)}</div><div class="text-xs text-slate-500 mono">${allPaid ? 'Everyone has paid — the PDF is marked final.' : 'The PDF stays marked (INCOMPLETE) until everyone has paid.'}</div></div><div class="flex gap-2 flex-wrap">${feeStuSelect(b)}${monthPicker('fee', false, 'fee')}</div></div>
+  $('tab-monthly').innerHTML = `<div class="flex items-center justify-between mb-4 flex-wrap gap-2"><div><div class="text-lg font-bold">Monthly Fee — ${esc(BR[branch].name)}</div><div class="text-xs text-slate-500 mono">${allPaid ? 'Everyone has paid — the PDF is marked final.' : 'The PDF stays marked (INCOMPLETE) until everyone has paid.'}</div></div><div class="flex gap-2 flex-wrap">${feeStuSelect()}${monthPicker('fee', false, 'fee')}</div></div>
   <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">${[['EXPECTED', exp, ''], ['COLLECTED', got, 'text-emerald-600'], ['DUE', rows.reduce((a, r) => a + (r.status === 'unpaid' ? r.expected : r.due), 0), 'text-rose-600'], ['STUDENTS', rows.length, '']].map(([l, n, c]) => `<div class="card p-4"><div class="text-[11px] mono text-slate-500">${l}</div><div class="stat-num text-xl font-bold ${c}">${l === 'STUDENTS' ? n : money(n)}</div></div>`).join('')}</div>
   <div class="card p-2 mb-5"><div class="scroll"><table class="sheet"><thead><tr><th>#</th><th>Student</th><th>Phone</th><th>Room</th><th>Bed</th><th class="r">Fee</th><th class="r">Paid</th><th class="r">Due</th><th>Status</th><th>Paid on</th><th></th></tr></thead><tbody>
   ${rows.map((r, i) => `<tr${r.days ? ' style="background:#f0f9ff"' : ''}><td>${i + 1}</td><td>${esc(r.s.name)}${r.s.discNote ? ` <span class="tag tag-discount" title="${esc('Discount: ' + r.s.discNote)}" style="cursor:help">Discount</span>` : ''}${r.s.active !== '1' ? ` <span class="tag tag-unpaid">Left${r.s.until === key ? ' this month' : ' ' + esc(r.s.until)}</span>` : ''}</td><td>${esc(r.s.phone)}</td><td>${esc(r.s.room)}</td><td>${r.s.bed} Bed</td><td class="r">${money(feeShown(r))}${feeShown(r) !== r.expected ? `<div class="text-[11px] ${r.days ? 'text-sky-700' : 'text-amber-700'}">to pay ${money(r.expected)}</div>` : ''}</td><td class="r">${money(r.paid)}</td><td class="r">${money(r.status === 'unpaid' ? r.expected : r.due)}</td><td><span class="tag tag-${r.status}"${feeTip(r)}>${{ paid: 'Paid', part: 'Part paid', unpaid: 'Not paid', discount: 'Discount' }[r.status]}</span>${r.days ? ` <span class="tag tag-days">${r.days} days</span>` : ''}${feeWhy(r) ? `<div class="text-[11px] text-slate-500 mt-0.5" style="max-width:220px">${esc(feeWhy(r))}</div>` : ''}</td><td>${esc(r.dates.map((d) => d.slice(5)).join(', '))}</td><td class="r">${r.status === 'paid' || r.status === 'discount' ? '' : `<span class="link" data-act="fee-pay" data-id="${esc(r.s.id)}">Receive payment</span>`}</td></tr>`).join('') || '<tr><td colspan="11" class="text-slate-500">No students expected to pay in this month.</td></tr>'}
@@ -1023,7 +1056,7 @@ function renderLedger(type) {
   const pick = inc ? view.incStu : '';
   const rows = b[type].filter((r) => { if (pick) return studentOfEntry(b, r) === pick; const p = D.parse(r.dateBS); return p && p.year === v.y && (!v.m || p.month === v.m); }).sort((a, c) => (a.dateBS === c.dateBS ? 0 : a.dateBS < c.dateBS ? -1 : 1));
   const pickStu = pick ? b.students.find((x) => x.id === pick) : null;
-  const stuSel = inc ? `<select class="field-input" style="width:auto;max-width:240px" data-chg="incstu"><option value="">All students</option>${[...b.students].sort((a, c) => a.name.localeCompare(c.name)).map((x) => `<option value="${esc(x.id)}" ${x.id === pick ? 'selected' : ''}>${esc(x.name)} · ${esc(x.room)}</option>`).join('')}</select>` : '';
+  const stuSel = inc ? stuPickHtml('incstu', pick) : '';
   const total = sumOf(inc ? rows.filter((r) => !isRef(r)) : rows); const dep = inc ? sumOf(rows.filter(isRef)) : 0;
   const cats = catsOf(type); const el = $('tab-' + type);
   el.innerHTML = `<div class="flex items-center justify-between mb-4 flex-wrap gap-2"><div><div class="text-lg font-bold">${inc ? 'Income' : 'Expenditure'} Ledger — ${esc(BR[branch].name)}</div><div class="text-xs text-slate-500 mono">${inc ? 'Refundable deposits are listed but not counted as revenue.' : 'Choose the particulars from the list or add a new one.'}</div></div><div class="flex gap-2 flex-wrap">${stuSel}${pick ? '' : monthPicker(key, true, 'led')}</div></div>
