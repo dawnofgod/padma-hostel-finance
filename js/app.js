@@ -835,6 +835,26 @@ async function deleteAdmission(id) {
   await persist(); renderAdmList(); fillRoomSelect(); toast('Admission deleted.');
 }
 
+// Delete a student completely (a mistake or a test entry): admission form, every fee payment, every income entry
+// (deposit too) and the bed. A student who really left should be marked "left" instead — that keeps the records.
+async function deleteStudentAll(id) {
+  const b = B(); const s = b.students.find((x) => x.id === id); if (!s) return;
+  const recs = b.records.filter((r) => r.studentId === id);
+  const inc = b.income.filter((r) => studentOfEntry(b, r) === id);
+  const fees = b.fees.filter((f) => f.studentId === id);
+  const total = inc.reduce((t, r) => t + num(r.amount), 0);
+  const what = [recs.length ? `${recs.length} admission form` : '', fees.length ? `${fees.length} monthly fee record(s)` : '', inc.length ? `${inc.length} income entr${inc.length === 1 ? 'y' : 'ies'} (${money(total)}, deposit included)` : ''].filter(Boolean);
+  if (!(await confirmBox(`Delete ${s.name} completely?`, `Everything of ${s.name} will be removed for good: ${what.length ? what.join(', ') : 'only the name (no records)'}, and the bed becomes free. Use this for mistakes or test entries. If the student has really left, press Cancel and use "Mark left" — that keeps his records.`, 'Delete everything'))) return;
+  const recIds = new Set(recs.map((r) => r.id)); const incIds = new Set(inc.map((r) => r.id));
+  b.income = b.income.filter((r) => !incIds.has(r.id));
+  b.fees = b.fees.filter((f) => f.studentId !== id);
+  b.records = b.records.filter((r) => !recIds.has(r.id));
+  b.students = b.students.filter((x) => x.id !== id);
+  b.rooms.forEach((r) => r.beds.forEach((x, i) => { if (x.studentId === id) r.beds[i] = { studentId: null, name: null, phone: null }; }));
+  if (view.incStu === id) view.incStu = ''; if (view.feeStu === id) view.feeStu = '';
+  await persist(); renderTab(); fillRoomSelect(); toast(`${s.name} and all his records were deleted.`);
+}
+
 // ---------- STUDENTS ----------
 function renderStudents() {
   const b = B(); const q = view.stuQ.toLowerCase();
@@ -1108,7 +1128,7 @@ document.addEventListener('click', async (e) => {
     else if (a === 'stu-add') studentModal(null);
     else if (a === 'stu-edit') studentModal(id);
     else if (a === 'stu-toggle') { const s = B().students.find((x) => x.id === id); if (s.active === '1') { s.active = '0'; s.until = ym(nowBs().bs.str); const was = vacateStudent(id); if (was) s.lastBed = was; await persist(); renderStudents(); } else await reactivateStudent(s); }
-    else if (a === 'stu-del') { if (await confirmBox('Delete student?', 'Their past payments stay in the records. This only removes them from the list.', 'Delete')) { B().students = B().students.filter((x) => x.id !== id); B().rooms.forEach((r) => r.beds.forEach((x, i) => { if (x.studentId === id) r.beds[i] = { studentId: null, name: null, phone: null }; })); await persist(); renderStudents(); } }
+    else if (a === 'stu-del') await deleteStudentAll(id);
     else if (a === 'fee-pay') payModal(id);
     else if (a === 'fee-undo') { if (await confirmBox('Undo payment?', 'The payment and its income entry will be removed.', 'Undo')) { const f = B().fees.find((x) => x.id === id); B().fees = B().fees.filter((x) => x.id !== id); B().income = B().income.filter((r) => r.ref !== (f && f.ref)); await persist(); renderMonthly(); } }
     else if (a === 'led-add') ledgerAdd(type);
