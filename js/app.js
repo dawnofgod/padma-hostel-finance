@@ -663,7 +663,7 @@ function resetBill() { lockBill(true); ['billAdm', 'billForm', 'billBed', 'billD
 function clearAdmission() {
   document.querySelectorAll('#tab-admission input[type=text], #tab-admission input:not([type]), #tab-admission input[type=number]').forEach((i) => { if (!['admMonthlyRent', 'admDeposit'].includes(i.id)) i.value = ''; });
   $('admBloodGroup').value = ''; photoData = ''; resetScan(); $('photoPreview').classList.add('hidden'); $('photoPlaceholder').classList.remove('hidden');
-  const t = nowBs().bs.str; pickers.admBookingPicker.set(t); pickers.admAdmissionPicker.set(t); pickers.admAppDatePicker.set(t); $('admPaid').checked = true; resetBill();
+  const t = nowBs().bs.str; pickers.admBookingPicker.set(t); pickers.admAdmissionPicker.set(t); pickers.admAppDatePicker.set(t); $('admPaid').checked = true; $('admPaidHint').classList.add('hidden'); resetBill();
   $('admBookingAD').textContent = adOf(t); $('admAdmissionAD').textContent = adOf(t); fillRoomSelect();
 }
 function readPhoto(file) {
@@ -747,8 +747,8 @@ function fillFromScan(f) {
   const wantGirls = /GIRL/.test(hn), wantBoys = /BOY/.test(hn);
   const isGirls = /GIRL/i.test(BR[branch].name);
   const branchWarn = (wantGirls && !isGirls) || (wantBoys && isGirls) ? `<div class="mt-2 p-2 rounded bg-rose-50 text-rose-700"><b>Careful:</b> this form is for <b>${esc(f.hostelName)}</b>, but <b>${esc(BR[branch].name)}</b> is selected at the top. Switch branch before saving.</div>` : '';
-  // old students already paid their joining bill long ago → don't add it to today's income
-  $('admPaid').checked = false; calcBill();
+  // a scanned form can be an old student (paid long ago) or a new one: leave the choice to the person, with a hint
+  $('admPaidHint').classList.remove('hidden'); calcBill();
   return { filled: filled.length, check, notes, branchWarn };
 }
 async function scanForm(file) {
@@ -796,6 +796,10 @@ async function saveAdmission() {
   rec.everyMonth = every;
   b.students.push({ id: stuId, name, phone: rec.whatsapp, room: room.number, bed: P.logic.bedTypeOf(room.beds.length), fee: every ? fees.bedFee : (rent || fees.bedFee), discNote: every ? `${money(fees.bedFee)}/month instead of ${money(rent)}${fees.discountNote ? ' — ' + fees.discountNote : ''}` : '', active: '1', since: feeSince(adm), until: '', recordId: id, roomId: room.id });
   room.beds[+bedIdx] = { studentId: stuId, name, phone: rec.whatsapp };
+  // not paid now, but the first month is for some days only (or cheaper): keep that amount as the month's fee
+  if (!$('admPaid').checked && fees.bedFee > 0 && fees.bedFee !== rent && feeSince(adm) === ym(adm)) {
+    b.fees.push({ id: uid('FEE'), studentId: stuId, studentName: name, room: room.number, bed: P.logic.bedTypeOf(room.beds.length), forMonth: ym(adm), expected: fees.bedFee, amount: 0, discount: 0, note: [fees.days ? `${fees.days} of ${fees.daysInMonth} days` : '', fees.bedFee < fees.std.bedFee ? (fees.discountNote || 'Discount at admission') : ''].filter(Boolean).join(' · '), dateBS: adm, dateAD: adOf(adm), ref: 'plan:' + id });
+  }
   if ($('admPaid').checked) {
     const ref = 'adm:' + id; const ad = adOf(adm);
     // only money actually taken goes to Income; a reduced amount says so
@@ -903,7 +907,7 @@ function renderMonthly() {
   const key = v.y + '-' + pad(v.m); const rows = feeRows(b, key);
   const exp = rows.reduce((a, r) => a + r.expected, 0), got = rows.reduce((a, r) => a + r.paid, 0);
   const allPaid = rows.length && rows.every((r) => r.status === 'paid' || r.status === 'discount');
-  const pays = b.fees.filter((f) => f.forMonth === key).sort((a, c) => (a.dateBS < c.dateBS ? -1 : 1));
+  const pays = b.fees.filter((f) => f.forMonth === key && (num(f.amount) > 0 || num(f.discount) > 0)).sort((a, c) => (a.dateBS < c.dateBS ? -1 : 1));
   $('tab-monthly').innerHTML = `<div class="flex items-center justify-between mb-4 flex-wrap gap-2"><div><div class="text-lg font-bold">Monthly Fee — ${esc(BR[branch].name)}</div><div class="text-xs text-slate-500 mono">${allPaid ? 'Everyone has paid — the PDF is marked final.' : 'The PDF stays marked (INCOMPLETE) until everyone has paid.'}</div></div><div class="flex gap-2">${monthPicker('fee', false, 'fee')}</div></div>
   <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">${[['EXPECTED', exp, ''], ['COLLECTED', got, 'text-emerald-600'], ['DUE', Math.max(0, exp - got), 'text-rose-600'], ['STUDENTS', rows.length, '']].map(([l, n, c]) => `<div class="card p-4"><div class="text-[11px] mono text-slate-500">${l}</div><div class="stat-num text-xl font-bold ${c}">${l === 'STUDENTS' ? n : money(n)}</div></div>`).join('')}</div>
   <div class="card p-2 mb-5"><div class="scroll"><table class="sheet"><thead><tr><th>#</th><th>Student</th><th>Phone</th><th>Room</th><th>Bed</th><th class="r">Fee</th><th class="r">Paid</th><th class="r">Due</th><th>Status</th><th>Paid on</th><th></th></tr></thead><tbody>
