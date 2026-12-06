@@ -272,10 +272,14 @@
             <label class="flex items-center gap-2 text-xs cursor-pointer" style="color:#93c5fd"><input id="billDaysOn" type="checkbox"> Charge by days: <input id="billDays" type="number" min="1" max="32" class="bill-in mono" style="width:56px;text-align:center"> of <span id="billDim">30</span> days</label>
             <div id="billDaysTxt" class="hidden text-[11px]" style="color:#93c5fd"></div>
             <div id="billDiscRow" class="hidden">
-              <div class="flex justify-between items-center"><span style="color:#4ade80">Discount given</span><span id="billDisc" class="mono" style="color:#4ade80"></span></div>
+              <div class="flex justify-between items-center"><span id="billDiscLbl" style="color:#4ade80">Discount given</span><span id="billDisc" class="mono" style="color:#4ade80"></span></div>
               <input id="billDiscNote" class="bill-note mt-2" placeholder="Discount reason (optional)">
             </div>
             <label id="billEveryRow" class="hidden flex items-start gap-2 text-xs cursor-pointer mt-2" style="color:#fde68a"><input id="billEvery" type="checkbox" checked class="mt-0.5"><span id="billEveryTxt">Charge this every month</span></label>
+            <div id="billPartRow" class="hidden text-xs mt-2 space-y-1" style="color:#fde68a">
+              <label class="flex items-start gap-2 cursor-pointer"><input type="radio" name="billPart" value="full" checked class="mt-0.5"><span id="billFullTxt">This month fully paid at this amount</span></label>
+              <label class="flex items-start gap-2 cursor-pointer"><input type="radio" name="billPart" value="part" class="mt-0.5"><span id="billPartTxt">Part paid — the rest is still due</span></label>
+            </div>
             <div class="text-right"><span id="billReset" class="hidden text-[11px] underline cursor-pointer text-slate-400">↺ Use standard rates</span></div>
           </div>
           <div class="border-t border-slate-700 mt-4 pt-4 flex justify-between items-center">
