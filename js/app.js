@@ -22,6 +22,8 @@ const B = () => S.branches[branch];
 const nowBs = () => D.today();
 const monthName = (m) => D.MONTHS[m - 1];
 const bedPrice = (beds) => S.settings.bedPrices[P.logic.bedTypeOf(beds)] || 0;
+// Each room can have its own monthly price per student; otherwise the bed-rate from Settings.
+const roomPrice = (r) => (r && num(r.price)) || (r ? bedPrice(r.beds.length) : 0);
 
 // ---------- feedback ----------
 let toastTimer;
@@ -465,7 +467,7 @@ function renderRooms() {
   $('tab-rooms').innerHTML = `<div class="flex items-center justify-between mb-4 flex-wrap gap-2"><div><div class="text-lg font-bold">Room Watching — ${esc(BR[branch].name)}</div><div class="text-xs text-slate-500 mono">${occ} of ${beds} beds occupied · ${beds - occ} free · click a bed to manage it</div></div><div class="flex gap-2"><button class="btn text-sm px-4 py-2 rounded-md border border-slate-300 bg-white font-semibold" data-act="rooms-manage">🗂 Manage rooms</button><button class="btn text-white text-sm px-4 py-2 rounded-md dynamic-bg font-semibold" data-act="room-add">＋ Add room</button></div></div>
   <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${b.rooms.map((r) => {
     const free = r.beds.filter((x) => !x.name).length;
-    return `<div class="card p-4"><div class="flex justify-between items-start mb-2"><div><div class="font-bold">${esc(r.label)}</div><div class="text-[11px] mono text-slate-500">${r.beds.length} Bed room · ${money(bedPrice(r.beds.length))}/month</div></div><div class="flex gap-2 items-center"><span class="chip" style="background:${free ? '#d1fae5' : '#ffe4e6'};color:${free ? '#065f46' : '#9f1239'}">${free ? free + ' free' : 'Full'}</span><span class="link" data-act="room-edit" data-id="${esc(r.id)}">Edit</span></div></div>
+    return `<div class="card p-4"><div class="flex justify-between items-start mb-2"><div><div class="font-bold">${esc(r.label)}</div><div class="text-[11px] mono text-slate-500">${r.beds.length} Bed room · ${money(roomPrice(r))}/month</div></div><div class="flex gap-2 items-center"><span class="chip" style="background:${free ? '#d1fae5' : '#ffe4e6'};color:${free ? '#065f46' : '#9f1239'}">${free ? free + ' free' : 'Full'}</span><span class="link" data-act="room-edit" data-id="${esc(r.id)}">Edit</span></div></div>
     <div class="grid grid-cols-2 gap-2">${r.beds.map((x, i) => x.name ? `<div class="bed-card bed-taken cursor-pointer" data-act="bed" data-id="${esc(r.id)}" data-i="${i}"><div class="text-[10px] mono text-slate-500">BED ${i + 1}</div><div class="font-semibold">${esc(x.name)}</div>${x.phone ? `<div class="text-[11px] text-slate-500">${esc(x.phone)}</div>` : ''}</div>` : `<div class="bed-card bed-free" data-act="bed" data-id="${esc(r.id)}" data-i="${i}"><div class="text-[10px] mono">BED ${i + 1}</div><div>Vacant</div></div>`).join('')}</div></div>`;
   }).join('')}</div>`;
 }
@@ -494,13 +496,23 @@ function bedModal(roomId, i) {
 function goAdmit(room, i) { setTab('admission'); $('admRoom').value = room.id; onRoomChange(); $('admBed').value = String(i); }
 function roomModal(id) {
   const r = id ? findRoom(id) : null;
-  modal({ title: r ? 'Edit room' : 'Add room', body: field('Room number / code', inp('number', r ? r.number : '')) + field('Display name', inp('label', r ? r.label : '')) + field('Number of beds', inp('beds', r ? r.beds.length : 2, 'type="number" min="1" max="12"')) + (r ? '<div class="mt-3"><button class="link link-red" id="rDel">Delete this room</button></div>' : ''),
+  const staying = r ? B().students.filter((s) => s.active === '1' && s.roomId === r.id) : [];
+  modal({ title: r ? 'Edit room' : 'Add room', body: field('Room number / code', inp('number', r ? r.number : '')) + field('Display name', inp('label', r ? r.label : '')) + field('Number of beds', inp('beds', r ? r.beds.length : 2, 'type="number" min="1" max="12"')) +
+      field('Monthly price per student (Rs.)', inp('price', r ? roomPrice(r) : bedPrice(2), 'type="number" min="0"')) +
+      (staying.length ? `<label class="flex items-center gap-2 text-sm mb-2"><input type="checkbox" id="rApply" checked> Also change the monthly fee of the ${staying.length} student(s) in this room</label><p class="text-[11px] text-slate-500 mb-2">Fees already received stay as they are; the new price counts for months not yet paid.</p>` : '') +
+      (r ? '<div class="mt-3"><button class="link link-red" id="rDel">Delete this room</button></div>' : ''),
     onOk: async (v) => {
       const n = Math.max(1, Math.min(12, num(v.beds))); const number = v.number.trim(); if (!number) return 'Enter a room number.';
       if (B().rooms.some((x) => x.number === number && (!r || x.id !== r.id))) return 'That room number already exists.';
-      if (r) { if (n < r.beds.length && r.beds.slice(n).some((x) => x.name)) return 'Vacate the beds you are removing first.'; r.number = number; r.label = v.label.trim() || 'Room ' + number; r.beds = r.beds.slice(0, n); while (r.beds.length < n) r.beds.push({ studentId: null, name: null, phone: null }); }
-      else B().rooms.push({ id: uid('ROOM'), number, label: v.label.trim() || 'Room ' + number, desc: '', beds: Array.from({ length: n }, () => ({ studentId: null, name: null, phone: null })) });
-      await persist(); renderRooms(); fillRoomSelect();
+      const price = num(v.price); if (price <= 0) return 'Enter the monthly price.';
+      if (r) {
+        if (n < r.beds.length && r.beds.slice(n).some((x) => x.name)) return 'Vacate the beds you are removing first.';
+        r.number = number; r.label = v.label.trim() || 'Room ' + number; r.beds = r.beds.slice(0, n); while (r.beds.length < n) r.beds.push({ studentId: null, name: null, phone: null });
+        r.price = price;
+        if (staying.length && $('rApply') && $('rApply').checked) staying.forEach((s) => { s.fee = price; s.room = number; });
+        else staying.forEach((s) => { s.room = number; });
+      } else B().rooms.push({ id: uid('ROOM'), number, label: v.label.trim() || 'Room ' + number, desc: '', price, beds: Array.from({ length: n }, () => ({ studentId: null, name: null, phone: null })) });
+      await persist(); renderRooms(); fillRoomSelect(); toast(r ? `${r.label} saved — ${money(price)}/month.` : 'Room added.');
     } });
   if (r) $('rDel').onclick = async () => {
     if (r.beds.some((x) => x.name)) { toast('Vacate all beds first.', true); return; }
@@ -542,7 +554,7 @@ function onRoomChange() {
   const room = findRoom($('admRoom').value); const bs = $('admBed');
   if (!room) { bs.innerHTML = '<option value="">—</option>'; calcBill(); return; }
   bs.innerHTML = room.beds.map((x, i) => (x.name ? '' : `<option value="${i}">Bed ${i + 1}</option>`)).join('');
-  $('admMonthlyRent').value = bedPrice(room.beds.length); calcBill();
+  $('admMonthlyRent').value = roomPrice(room); calcBill();
 }
 // Joining bill: standard rates from Settings, but every amount can be changed here (discount).
 function calcBill() {
@@ -765,11 +777,11 @@ function studentModal(id, pre) {
   modal({ title: id ? 'Edit student' : 'Add student', body: field('Student name', inp('name', s.name || '')) + field('Phone number', inp('phone', s.phone || '')) +
       `<div class="grid grid-cols-2 gap-3">${field('Room', `<select name="roomId" id="smRoom" class="field-input">${roomOpts}</select>`)}${field('Bed', `<select name="bedIdx" id="smBed" class="field-input"></select>`)}</div>` +
       `<p class="text-[11px] text-slate-500 -mt-1 mb-3">The name and phone will show on this bed in Rooms.</p>` +
-      field('Bed type (sets the fee)', `<select name="bed" id="smBedType" class="field-input">${bedOpts(s.bed || 2)}</select>`) + field('Monthly fee (Rs.) — leave blank to use the bed rate', inp('fee', s.fee || '', 'type="number"')),
+      field('Bed type (sets the fee)', `<select name="bed" id="smBedType" class="field-input">${bedOpts(s.bed || 2)}</select>`) + field('Monthly fee (Rs.) — leave blank to use the room price', inp('fee', s.fee || '', 'type="number"')),
     onOk: async (v) => {
       if (!v.name.trim()) return 'Enter the student name.';
-      const bed = +v.bed; const fee = num(v.fee) || S.settings.bedPrices[bed];
-      const room = v.roomId ? findRoom(v.roomId) : null;
+      const bed = +v.bed; const room = v.roomId ? findRoom(v.roomId) : null;
+      const fee = num(v.fee) || (room ? roomPrice(room) : S.settings.bedPrices[bed]);
       if (room && v.bedIdx === '') return 'Choose a bed in that room.';
       let stu;
       if (id) { stu = s; Object.assign(stu, { name: v.name.trim(), phone: v.phone.trim(), bed, fee }); }
@@ -901,7 +913,7 @@ function renderSettings() {
   const catList = (type) => `<div class="flex flex-wrap gap-2">${S.categories.filter((c) => c.type === type).map((c) => `<span class="chip" style="background:#f1f5f9">${esc(c.name)}${protectedCats.has(c.name) && type === 'income' ? '' : ` <span class="link link-red" data-act="cat-del" data-type="${type}" data-name="${esc(c.name)}">✕</span>`}</span>`).join('')}</div><button class="link mt-3" data-act="cat-add" data-type="${type}">＋ Add ${type === 'income' ? 'income category' : 'expenditure particular'}</button>`;
   const last = STATUS.lastSaveAt ? new Date(STATUS.lastSaveAt).toLocaleString() : 'never';
   $('tab-settings').innerHTML = `<div class="text-lg font-bold mb-4">Settings</div><div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-  <div class="card p-5"><div class="font-bold mb-3">Bed rates (per month)</div><div class="grid grid-cols-2 gap-3">${[1, 2, 3, 4].map((n) => `<div><label class="field-label">${n} BED ROOM</label><input type="number" class="field-input" id="bp${n}" value="${s.bedPrices[n]}"></div>`).join('')}</div>
+  <div class="card p-5"><div class="font-bold mb-1">Default bed rates (per month)</div><p class="text-xs text-slate-500 mb-3">Used only for rooms that have no price of their own. To set a room's price: Rooms → Edit.</p><div class="grid grid-cols-2 gap-3">${[1, 2, 3, 4].map((n) => `<div><label class="field-label">${n} BED ROOM</label><input type="number" class="field-input" id="bp${n}" value="${s.bedPrices[n]}"></div>`).join('')}</div>
     <div class="font-bold mt-5 mb-3">Admission charges</div><div class="grid grid-cols-3 gap-3"><div><label class="field-label">ADMISSION FEE</label><input type="number" class="field-input" id="sAdm" value="${s.admission.admissionFee}"></div><div><label class="field-label">DEPOSIT</label><input type="number" class="field-input" id="sDep" value="${s.admission.deposit}"></div><div><label class="field-label">FORM FEE</label><input type="number" class="field-input" id="sForm" value="${s.admission.formFee}"></div></div>
     <button class="btn text-white text-sm px-4 py-2 rounded-md dynamic-bg font-semibold mt-4" data-act="set-save">Save settings</button><div class="text-xs text-slate-500 mt-2">New rates apply to new admissions and new students. Existing students keep their fee (edit it in Students).</div></div>
   <div class="card p-5"><div class="font-bold mb-3">Income categories</div>${catList('income')}<div class="font-bold mt-6 mb-3">Expenditure particulars</div>${catList('expenditure')}</div>

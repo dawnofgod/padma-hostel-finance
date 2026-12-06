@@ -297,6 +297,7 @@ function normalizeBranch(id, input) {
     if (!Array.isArray(r.beds)) r.beds = [];
     r.label = r.label || ('Room ' + (r.number || ''));
     r.desc = r.desc || '';
+    r.price = num(r.price) || 0; // 0 = use the bed-rate from Settings
     r.beds = r.beds.map((x) => ({ studentId: (x && x.studentId) || null, name: (x && x.name) || null, phone: (x && x.phone) || null }));
   }
   for (const r of out.records) {
