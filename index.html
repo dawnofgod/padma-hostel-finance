@@ -231,21 +231,18 @@
               <div class="text-[10px] text-slate-400 mt-1">AD: <span id="admBookingAD"></span></div>
             </div>
             <div>
-              <label class="field-label">ASSIGNED ROOM</label>
-              <select id="admRoom" class="field-input bg-white"></select>
-            </div>
-          </div>
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-            <div><label class="field-label">BED</label><select id="admBed" class="field-input bg-white"></select></div>
-            <div><label class="field-label">MONTHLY RENT</label><input id="admMonthlyRent" type="number" class="field-input" /></div>
-            <div><label class="field-label">SECURITY DEPOSIT</label><input id="admDeposit" type="number" class="field-input" /></div>
-            <div>
               <label class="field-label">ADMISSION DATE (B.S.)</label>
               <div id="admAdmissionPicker" class="bs-date-group"></div>
               <div class="text-[10px] text-slate-400 mt-1">AD: <span id="admAdmissionAD"></span></div>
             </div>
           </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+            <div><label class="field-label">ASSIGNED ROOM</label><select id="admRoom" class="field-input bg-white"></select></div>
+            <div><label class="field-label">BED</label><select id="admBed" class="field-input bg-white"></select></div>
+          </div>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div><label class="field-label">MONTHLY RENT</label><input id="admMonthlyRent" type="number" class="field-input" /></div>
+            <div><label class="field-label">SECURITY DEPOSIT</label><input id="admDeposit" type="number" class="field-input" /></div>
             <div><label class="field-label">APPROVED BY</label><input id="admApprovedBy" class="field-input" placeholder="Warden / Admin name" /></div>
           </div>
 
