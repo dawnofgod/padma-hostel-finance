@@ -122,7 +122,7 @@ function feeReport(br, y, m, status) {
   const unpaid = status.filter((x) => x.status !== 'paid' && x.status !== 'discount').length;
   const label = { paid: 'Paid', part: 'Partly paid', unpaid: 'Not paid', discount: 'Discount' };
   const rows = status.map((x, i) => [
-    i + 1, esc(x.s.name), esc(x.s.phone), esc(x.s.room), `${x.s.bed} Bed`, money(x.expected), money(x.paid), money(x.due),
+    i + 1, esc(x.s.name), esc(x.s.phone), esc(x.s.room), `${x.s.bed} Bed`, money(x.expected) + (x.days ? `<br><small>${x.days} of ${x.dim} days</small>` : ''), money(x.paid), money(x.due),
     esc(x.dates.map((d) => dates.formatBsLong(d)).join(', ') || '—'), `<span class="st-${x.status === 'discount' ? 'paid' : x.status}">${label[x.status]}</span>${x.discount ? `<br><small>Discount Rs. ${money(x.discount)}${x.notes && x.notes.length ? ' – ' + esc(x.notes.join('; ')) : ''}</small>` : ''}`,
   ]);
   const body = `

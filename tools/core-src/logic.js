@@ -67,6 +67,9 @@ function feeStatus(branch, ym) {
       status: paid <= 0 && discount <= 0 ? 'unpaid' : due > 0 ? 'part' : discount > 0 ? 'discount' : 'paid',
       dates: pays.filter((p) => Number(p.amount) > 0).map((p) => p.dateBS).sort(),
       notes: pays.map((p) => String(p.note || '').trim()).filter(Boolean),
+      days: (pays.find((p) => Number(p.days) > 0) || {}).days || 0, // charged for part of the month only
+      dim: (pays.find((p) => Number(p.days) > 0) || {}).dim || 0,
+      full: (pays.find((p) => Number(p.days) > 0) || {}).full || 0,
     };
   }).sort((a, b) => String(a.s.room).localeCompare(String(b.s.room), undefined, { numeric: true }) || a.s.name.localeCompare(b.s.name));
 }
