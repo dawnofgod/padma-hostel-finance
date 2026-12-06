@@ -561,24 +561,53 @@ function roomModal(id) {
 // Keep or remove many rooms at once — only in the hostel that is open now.
 function roomsManage() {
   const rooms = B().rooms; const name = BR[branch].name; const other = Object.keys(BR).filter((x) => x !== branch).map((x) => BR[x].name).join(', ');
-  const rowsHtml = rooms.map((r, i) => { const used = r.beds.filter((x) => x.name).length; return `<label class="flex items-center gap-3 py-1.5 border-b border-slate-100 text-sm"><input type="checkbox" class="rm-keep" data-id="${esc(r.id)}" checked ${used ? 'disabled' : ''}><span class="w-6 text-slate-400">${i + 1}</span><b class="flex-1">${esc(r.label)}</b><span class="text-xs text-slate-500">${r.beds.length} beds</span><span class="text-xs ${used ? 'text-rose-600' : 'text-emerald-600'}" style="width:110px;text-align:right">${used ? used + ' occupied — keep' : 'empty'}</span></label>`; }).join('');
-  modal({ title: `Manage rooms — ${name}`, wide: 620, ok: 'Save', body: `<p class="text-xs text-slate-500 mb-3">Untick the rooms you don't have in <b>${esc(name)}</b>. Only this hostel changes — ${esc(other)} stays the same. Rooms with students in them can't be removed.</p>
-    <div class="flex items-center gap-2 mb-3 text-sm flex-wrap"><span>Quick:</span> keep only the first <input id="rmN" type="number" min="0" max="${rooms.length}" value="${rooms.length}" class="field-input" style="width:80px"> rooms <button type="button" class="btn px-3 py-1.5 rounded-md border border-slate-300 text-sm" id="rmApply">Apply</button> <span class="link" id="rmAll">tick all</span></div>
-    <div style="max-height:50vh;overflow:auto">${rowsHtml || '<p class="text-sm text-slate-500">No rooms yet.</p>'}</div><p id="rmCount" class="text-sm font-semibold mt-3"></p>`,
+  const rowsHtml = rooms.map((r) => { const used = r.beds.filter((x) => x.name).length; return `<div class="rm-row flex items-center gap-3 py-1.5 border-b border-slate-100 text-sm bg-white" draggable="true" data-id="${esc(r.id)}"><span class="rm-grip cursor-grab text-slate-400 select-none" title="Drag to move">☰</span><input type="checkbox" class="rm-keep" data-id="${esc(r.id)}" checked ${used ? 'disabled' : ''}><span class="rm-no w-6 text-slate-400"></span><b class="flex-1">${esc(r.label)}</b><span class="text-xs text-slate-500">${r.beds.length} beds</span><span class="text-xs ${used ? 'text-rose-600' : 'text-emerald-600'}" style="width:110px;text-align:right">${used ? used + ' occupied — keep' : 'empty'}</span><span class="flex gap-1"><button type="button" class="rm-up px-1.5 rounded border border-slate-200 text-xs" title="Move up">▲</button><button type="button" class="rm-down px-1.5 rounded border border-slate-200 text-xs" title="Move down">▼</button></span></div>`; }).join('');
+  modal({ title: `Manage rooms — ${name}`, wide: 660, ok: 'Save', body: `<p class="text-xs text-slate-500 mb-2"><b>Order:</b> drag a room by ☰ (or use ▲ ▼) to put it where you want — Rooms and every room list follow this order.</p><p class="text-xs text-slate-500 mb-3">Untick the rooms you don't have in <b>${esc(name)}</b>. Only this hostel changes — ${esc(other)} stays the same. Rooms with students in them can't be removed.</p>
+    <div class="flex items-center gap-2 mb-3 text-sm flex-wrap"><span>Quick:</span> keep only the first <input id="rmN" type="number" min="0" max="${rooms.length}" value="${rooms.length}" class="field-input" style="width:80px"> rooms <button type="button" class="btn px-3 py-1.5 rounded-md border border-slate-300 text-sm" id="rmApply">Apply</button> <span class="link" id="rmAll">tick all</span> <span class="link" id="rmSort">sort by number</span></div>
+    <div id="rmList" style="max-height:50vh;overflow:auto">${rowsHtml || '<p class="text-sm text-slate-500">No rooms yet.</p>'}</div><p id="rmCount" class="text-sm font-semibold mt-3"></p>`,
     onOk: async () => {
+      const order = [...document.querySelectorAll('#rmList .rm-row')].map((d) => d.dataset.id);
       const drop = [...document.querySelectorAll('.rm-keep')].filter((c) => !c.checked && !c.disabled).map((c) => c.dataset.id);
-      if (!drop.length) return true;
-      const keep = rooms.length - drop.length;
-      $('modalRoot').innerHTML = '';
-      if (!(await confirmBox('Remove rooms?', `${drop.length} empty room(s) will be removed from ${name}. ${keep} room(s) will stay. ${other} is not changed.`, 'Remove'))) return true;
-      B().rooms = rooms.filter((r) => !drop.includes(r.id)); await persist(); renderRooms(); fillRoomSelect(); toast(`${name}: ${keep} rooms now.`);
+      const byId = new Map(rooms.map((r) => [r.id, r]));
+      const reordered = order.map((id) => byId.get(id)).filter(Boolean);
+      const moved = reordered.some((r, i) => r !== rooms[i]);
+      if (drop.length) {
+        const keep = rooms.length - drop.length;
+        $('modalRoot').innerHTML = '';
+        if (!(await confirmBox('Remove rooms?', `${drop.length} empty room(s) will be removed from ${name}. ${keep} room(s) will stay. ${other} is not changed.`, 'Remove'))) { if (moved) { B().rooms = reordered; await persist(); renderRooms(); fillRoomSelect(); toast('Room order saved.'); } return true; }
+      }
+      if (!drop.length && !moved) return true;
+      B().rooms = reordered.filter((r) => !drop.includes(r.id)); await persist(); renderRooms(); fillRoomSelect();
+      toast(drop.length ? `${name}: ${B().rooms.length} rooms now.` : 'Room order saved.');
       return true;
     } });
+  const list = $('rmList');
+  const renumber = () => { list.querySelectorAll('.rm-row').forEach((d, i) => { d.querySelector('.rm-no').textContent = i + 1; }); };
   const count = () => { const k = [...document.querySelectorAll('.rm-keep')].filter((c) => c.checked).length; $('rmCount').textContent = `${name} will have ${k} room(s).`; };
   document.querySelectorAll('.rm-keep').forEach((c) => { c.onchange = count; });
   $('rmApply').onclick = () => { const n = num($('rmN').value); document.querySelectorAll('.rm-keep').forEach((c, i) => { if (!c.disabled) c.checked = i < n; }); count(); };
   $('rmAll').onclick = () => { document.querySelectorAll('.rm-keep').forEach((c) => { c.checked = true; }); count(); };
-  count();
+  $('rmSort').onclick = () => { const rowsEl = [...list.querySelectorAll('.rm-row')]; const lab = (d) => (rooms.find((r) => r.id === d.dataset.id) || {}).number || ''; rowsEl.sort((a, b) => String(lab(a)).localeCompare(String(lab(b)), undefined, { numeric: true })).forEach((d) => list.appendChild(d)); renumber(); };
+  // ▲ ▼ buttons (work on phones too)
+  list.addEventListener('click', (e) => {
+    const row = e.target.closest('.rm-row'); if (!row) return;
+    if (e.target.classList.contains('rm-up') && row.previousElementSibling) list.insertBefore(row, row.previousElementSibling);
+    else if (e.target.classList.contains('rm-down') && row.nextElementSibling) list.insertBefore(row.nextElementSibling, row);
+    else return;
+    renumber(); row.classList.add('bg-amber-50'); setTimeout(() => row.classList.remove('bg-amber-50'), 400);
+  });
+  // drag and drop
+  let dragged = null;
+  list.addEventListener('dragstart', (e) => { dragged = e.target.closest('.rm-row'); if (!dragged) return; dragged.style.opacity = '.4'; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', dragged.dataset.id); } catch { /* old browsers */ } });
+  list.addEventListener('dragend', () => { if (dragged) dragged.style.opacity = ''; dragged = null; list.querySelectorAll('.rm-row').forEach((d) => { d.style.borderTop = ''; }); renumber(); });
+  list.addEventListener('dragover', (e) => {
+    if (!dragged) return; e.preventDefault();
+    const over = e.target.closest('.rm-row'); if (!over || over === dragged) return;
+    const r = over.getBoundingClientRect(); const after = e.clientY > r.top + r.height / 2;
+    list.insertBefore(dragged, after ? over.nextElementSibling : over);
+  });
+  list.addEventListener('drop', (e) => { e.preventDefault(); renumber(); });
+  renumber(); count();
 }
 
 // ---------- ADMISSION ----------
