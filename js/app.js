@@ -785,7 +785,7 @@ async function saveAdmission() {
     inc('Admission Fee', fees.admissionFee); inc('Form Fee', fees.formFee); inc(DEP, fees.deposit, true);
     if (fees.bedFee > 0) {
       const fid = uid('FEE');
-      b.fees.push({ id: fid, studentId: stuId, studentName: name, room: room.number, bed: P.logic.bedTypeOf(room.beds.length), forMonth: ym(adm), expected: fees.bedFee, amount: fees.bedFee, discount: Math.max(0, rent - fees.bedFee), dateBS: adm, dateAD: ad, ref });
+      b.fees.push({ id: fid, studentId: stuId, studentName: name, room: room.number, bed: P.logic.bedTypeOf(room.beds.length), forMonth: ym(adm), expected: Math.max(rent, fees.bedFee), amount: fees.bedFee, discount: Math.max(0, rent - fees.bedFee), note: fees.bedFee < rent ? (fees.discountNote || 'Discount at admission') : '', dateBS: adm, dateAD: ad, ref });
       b.income.push({ id: uid('INC'), dateBS: adm, dateAD: ad, category: 'Monthly Fee', description: `${name} — ${room.label} — ${monthName(+adm.slice(5, 7))} fee (first month)${fees.bedFee < rent ? ' · discount ' + money(rent - fees.bedFee) : ''}`, amount: fees.bedFee, ref, refundable: false });
     }
   }
