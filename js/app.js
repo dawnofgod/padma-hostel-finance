@@ -785,6 +785,11 @@ async function saveAdmission() {
   if (!name) { $('admName').classList.add('field-err'); toast('Enter the student\'s full name.', true); return; }
   if (!room || bedIdx === '' || room.beds[+bedIdx].name) { $('admRoom').classList.add('field-err'); toast('Choose a room with a free bed.', true); return; }
   const adm = pickers.admAdmissionPicker.get(); const b = B(); const id = uid('REC'); const stuId = uid('STU');
+  // an admission date far in the past is usually a mis-read year (e.g. 2080 instead of 2083): ask before saving
+  const nowYm = ym(nowBs().bs.str); const ago = (+nowYm.slice(0, 4) - +adm.slice(0, 4)) * 12 + (+nowYm.slice(5, 7) - +adm.slice(5, 7));
+  if (ago > 2 && $('admPaid').checked) {
+    if (!(await confirmBox('Check the admission date', `The admission date is ${D.formatLong(adm)} B.S. — ${ago} months ago. With "Payment received" ticked, the money goes into that old month, and every month since then shows as fee due. Is this date right?`, 'Yes, save'))) return;
+  }
   const bill = calcBill(); const rent = num($('admMonthlyRent').value);
   const fees = { admissionFee: bill.billAdm, formFee: bill.billForm, deposit: bill.billDep, bedFee: bill.billBed, monthlyRent: rent, discount: bill.disc, discountNote: bill.disc ? $('billDiscNote').value.trim() : '',
     std: { admissionFee: bill.std.billAdm, formFee: bill.std.billForm, deposit: bill.std.billDep, bedFee: bill.std.billBed }, days: bill.days, daysInMonth: bill.days ? bill.dim : 0 };
@@ -824,7 +829,7 @@ async function deleteAdmission(id) {
   const b = B(); const rec = b.records.find((r) => r.id === id); if (!rec) return;
   if (!(await confirmBox('Delete admission?', `This removes ${rec.name}'s admission form, the income entries and fee records created by it, and frees the bed.`, 'Delete'))) return;
   const ref = 'adm:' + id;
-  b.income = b.income.filter((r) => r.ref !== ref); b.fees = b.fees.filter((f) => f.ref !== ref);
+  b.income = b.income.filter((r) => r.ref !== ref); b.fees = b.fees.filter((f) => f.ref !== ref && f.ref !== 'plan:' + id);
   b.students = b.students.filter((s) => s.id !== rec.studentId); b.records = b.records.filter((r) => r.id !== id);
   b.rooms.forEach((r) => r.beds.forEach((x, i) => { if (x.studentId === rec.studentId) r.beds[i] = { studentId: null, name: null, phone: null }; }));
   await persist(); renderAdmList(); fillRoomSelect(); toast('Admission deleted.');
