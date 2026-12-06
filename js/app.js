@@ -625,31 +625,31 @@ function onRoomChange() {
   $('admMonthlyRent').value = roomPrice(room); calcBill();
 }
 // Joining bill: standard rates from Settings, but every amount can be changed here (discount).
+// Joining bill: admission fee, deposit and form fee are typed for each student (nothing filled in by itself);
+// only the bed fee comes from the room's price, and a lower bed fee is a discount.
 function calcBill() {
-  const st = S.settings.admission; const rent = num($('admMonthlyRent').value);
-  const std = { billAdm: num(st.admissionFee), billForm: num(st.formFee), billDep: num(st.deposit), billBed: rent };
-  if (document.activeElement !== $('admDeposit') && $('admDeposit').dataset.touched !== '1') $('admDeposit').value = st.deposit;
-  if ($('billDep').dataset.touched !== '1' || document.activeElement === $('admDeposit')) $('billDep').value = $('admDeposit').value;
-  ['billAdm', 'billForm', 'billBed'].forEach((k) => { if ($(k).dataset.touched !== '1') $(k).value = std[k]; });
-  std.billDep = num(st.deposit);
+  const rent = num($('admMonthlyRent').value);
+  if ($('billBed').dataset.touched !== '1') $('billBed').value = rent || '';
   const v = { billAdm: num($('billAdm').value), billForm: num($('billForm').value), billDep: num($('billDep').value), billBed: num($('billBed').value) };
+  const std = { billAdm: v.billAdm, billForm: v.billForm, billDep: v.billDep, billBed: rent };
   const total = v.billAdm + v.billForm + v.billDep + v.billBed;
-  const disc = Math.max(0, (std.billAdm + std.billForm + std.billDep + std.billBed) - total);
-  Object.keys(v).forEach((k) => $(k).classList.toggle('bill-changed', v[k] !== std[k]));
+  const disc = Math.max(0, rent - v.billBed);
+  $('billBed').classList.toggle('bill-changed', v.billBed !== rent);
+  ['billAdm', 'billForm', 'billDep'].forEach((k) => $(k).classList.remove('bill-changed'));
   $('billDiscRow').classList.toggle('hidden', !disc); $('billDisc').textContent = '− ' + money(disc);
-  $('billReset').classList.toggle('hidden', !Object.keys(v).some((k) => v[k] !== std[k]));
+  $('billReset').classList.toggle('hidden', v.billBed === rent);
   $('calcTotal').textContent = money(total);
   const lower = v.billBed > 0 && rent > 0 && v.billBed < rent;
   $('billEveryRow').classList.toggle('hidden', !lower);
   if (lower) $('billEveryTxt').textContent = `Monthly fee ${money(v.billBed)} every month (not ${money(rent)}) — untick if only the first month is cheaper`;
   return { ...v, disc, std };
 }
-function lockBill(lock) {
-  ['billAdm', 'billDep', 'billForm', 'billBed'].forEach((k) => { $(k).readOnly = lock; });
-  $('billEdit').textContent = lock ? '✏ Edit' : '✔ Done'; $('billEdit').classList.toggle('on', !lock);
-  if (!lock) $('billAdm').focus();
+function lockBill(lock) { // only the bed fee is locked (it comes from the room); the other amounts are always typed
+  $('billBed').readOnly = lock;
+  $('billEdit').textContent = lock ? '✏ Edit bed fee' : '✔ Done'; $('billEdit').classList.toggle('on', !lock);
+  if (!lock) $('billBed').focus();
 }
-function resetBill() { lockBill(true); ['billAdm', 'billForm', 'billBed', 'billDep'].forEach((k) => { $(k).dataset.touched = ''; }); $('admDeposit').dataset.touched = ''; $('billDiscNote').value = ''; $('billEvery').checked = true; calcBill(); }
+function resetBill() { lockBill(true); ['billAdm', 'billForm', 'billBed', 'billDep', 'admDeposit'].forEach((k) => { $(k).dataset.touched = ''; $(k).value = ''; }); $('billDiscNote').value = ''; $('billEvery').checked = true; calcBill(); }
 function clearAdmission() {
   document.querySelectorAll('#tab-admission input[type=text], #tab-admission input:not([type]), #tab-admission input[type=number]').forEach((i) => { if (!['admMonthlyRent', 'admDeposit'].includes(i.id)) i.value = ''; });
   $('admBloodGroup').value = ''; photoData = ''; resetScan(); $('photoPreview').classList.add('hidden'); $('photoPlaceholder').classList.remove('hidden');
@@ -989,7 +989,7 @@ function renderSettings() {
   const last = STATUS.lastSaveAt ? new Date(STATUS.lastSaveAt).toLocaleString() : 'never';
   $('tab-settings').innerHTML = `<div class="text-lg font-bold mb-4">Settings</div><div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
   <div class="card p-5"><div class="font-bold mb-1">Default bed rates (per month)</div><p class="text-xs text-slate-500 mb-3">Used only for rooms that have no price of their own. To set a room's price: Rooms → Edit.</p><div class="grid grid-cols-2 gap-3">${[1, 2, 3, 4].map((n) => `<div><label class="field-label">${n} BED ROOM</label><input type="number" class="field-input" id="bp${n}" value="${s.bedPrices[n]}"></div>`).join('')}</div>
-    <div class="font-bold mt-5 mb-3">Admission charges</div><div class="grid grid-cols-3 gap-3"><div><label class="field-label">ADMISSION FEE</label><input type="number" class="field-input" id="sAdm" value="${s.admission.admissionFee}"></div><div><label class="field-label">DEPOSIT</label><input type="number" class="field-input" id="sDep" value="${s.admission.deposit}"></div><div><label class="field-label">FORM FEE</label><input type="number" class="field-input" id="sForm" value="${s.admission.formFee}"></div></div>
+    <div class="font-bold mt-5 mb-1">Usual admission charges</div><p class="text-xs text-slate-500 mb-3">For reference only — the admission form does not fill these in; type the amounts for each student. (The deposit is also what the Balance Sheet expects from students added without an admission form.)</p><div class="grid grid-cols-3 gap-3"><div><label class="field-label">ADMISSION FEE</label><input type="number" class="field-input" id="sAdm" value="${s.admission.admissionFee}"></div><div><label class="field-label">DEPOSIT</label><input type="number" class="field-input" id="sDep" value="${s.admission.deposit}"></div><div><label class="field-label">FORM FEE</label><input type="number" class="field-input" id="sForm" value="${s.admission.formFee}"></div></div>
     <button class="btn text-white text-sm px-4 py-2 rounded-md dynamic-bg font-semibold mt-4" data-act="set-save">Save settings</button><div class="text-xs text-slate-500 mt-2">New rates apply to new admissions and new students. Existing students keep their fee (edit it in Students).</div></div>
   <div class="card p-5"><div class="font-bold mb-3">Income categories</div>${catList('income')}<div class="font-bold mt-6 mb-3">Expenditure particulars</div>${catList('expenditure')}</div>
   <div class="card p-5"><div class="font-bold mb-3">Saving, folder &amp; backup</div><div class="text-sm space-y-1"><div>Data is stored inside the app on this computer the moment you type it — closing the app loses nothing.</div><div>Press <b>💾 Save</b> to write the PDF reports and a data backup into your save folder. Choose a folder inside <b>Google Drive</b> (Google Drive for Desktop) and Google uploads everything automatically. Last saved: <b>${esc(last)}</b>${STATUS.dirty ? ' · <span class="text-amber-600">unsaved changes</span>' : ''}</div></div>
@@ -1083,7 +1083,7 @@ document.addEventListener('click', async (e) => {
     else if (a === 'dep-ret') { const r = B().income.find((x) => x.id === id); r.refundedOn = r.refundedOn ? '' : nowBs().bs.str; await persist(); renderLedger('income'); }
     else if (a === 'cat-add') catModal(type);
     else if (a === 'cat-del') { S.categories = S.categories.filter((c) => !(c.type === type && c.name === el.dataset.name)); await persist(); renderSettings(); }
-    else if (a === 'set-save') { [1, 2, 3, 4].forEach((n) => { S.settings.bedPrices[n] = num($('bp' + n).value); }); S.settings.admission = { admissionFee: num($('sAdm').value), deposit: num($('sDep').value), formFee: num($('sForm').value) }; await persist(); $('admDeposit').dataset.touched = ''; toast('Settings saved.'); }
+    else if (a === 'set-save') { [1, 2, 3, 4].forEach((n) => { S.settings.bedPrices[n] = num($('bp' + n).value); }); S.settings.admission = { admissionFee: num($('sAdm').value), deposit: num($('sDep').value), formFee: num($('sForm').value) }; await persist(); toast('Settings saved.'); }
     else if (a === 'open-folder') { const name = await P.backup.chooseFolder(token); toast('Save folder set: ' + name + '. Press 💾 Save to write the reports there.'); renderSettings(); }
     else if (a === 'cl-check') { if (!navigator.onLine) throw new Error('No internet right now.'); const g = await P.account.ping(); toast(g.driveReady ? 'Connected. Google Drive backup is ready.' : 'Connected. Google Drive backup is not ready yet.'); renderSettings(); }
     else if (a === 'bk-download') { const r = await P.backup.download(token); toast(r && r.where === 'folder' ? `Backup saved in your folder: ${r.path}` : 'Backup file downloaded (no save folder chosen — it went to Downloads).'); }
@@ -1147,11 +1147,11 @@ function initApp() {
   pickers.admBookingPicker.onChange = (s) => { $('admBookingAD').textContent = adOf(s); };
   pickers.admAdmissionPicker.onChange = (s) => { $('admAdmissionAD').textContent = adOf(s); };
   $('admBookingAD').textContent = adOf(t); $('admAdmissionAD').textContent = adOf(t);
-  $('admRoom').onchange = onRoomChange; $('admMonthlyRent').oninput = calcBill; $('admDeposit').oninput = () => { $('admDeposit').dataset.touched = '1'; $('billDep').dataset.touched = ''; calcBill(); };
+  $('admRoom').onchange = onRoomChange; $('admMonthlyRent').oninput = calcBill; $('admDeposit').oninput = () => { $('billDep').value = $('admDeposit').value; calcBill(); };
   ['billAdm', 'billForm', 'billBed'].forEach((k) => { $(k).oninput = () => { $(k).dataset.touched = '1'; calcBill(); }; });
-  $('billDep').oninput = () => { $('billDep').dataset.touched = '1'; $('admDeposit').value = $('billDep').value; $('admDeposit').dataset.touched = '1'; calcBill(); };
+  $('billDep').oninput = () => { $('admDeposit').value = $('billDep').value; calcBill(); };
   $('billReset').onclick = resetBill;
-  $('billEdit').onclick = () => lockBill(!$('billAdm').readOnly);
+  $('billEdit').onclick = () => lockBill(!$('billBed').readOnly);
   $('photoBox').onclick = () => $('admPhotoInput').click(); $('admPhotoInput').onchange = (e) => readPhoto(e.target.files[0]);
   $('admClearBtn').onclick = clearAdmission; $('admSaveBtn').onclick = saveAdmission;
 $('scanBtn').onclick = () => { const fi = $('scanInput'); fi.value = ''; fi.click(); };
